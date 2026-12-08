@@ -1,0 +1,13 @@
+# site-specific secrets/values — never commit
+config.env
+backup-warnings.txt
+
+# machine-specific generated snapshots (examples are checked in)
+filesystem/captured-manifest.txt
+filesystem/captured-system-state.txt
+filesystem/home/c/.local/share/radmin-vpn-linux/radmin-identity.txt
+filesystem/etc/fstab
+
+# local noise
+*.log
+*.swp

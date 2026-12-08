@@ -1,0 +1,13 @@
+# captured 2026-12-07T19:51:14-05:00
+--- systemd system units ---
+bedrock-survival: enabled=enabled active=active
+bedrock-creative: enabled=enabled active=active
+--- systemd user units (uid 1000) ---
+radmin-vpn: enabled=enabled active=active
+linger=yes
+--- firewall ---
+radminvpn0 zone=trusted
+--- network ---
+inet <VPN_IP>
+--- kernel cmdline (VRAM args) ---
+ttm.pages_limit=4194304 ttm.page_pool_size=4194304 amdgpu.gttsize=15360

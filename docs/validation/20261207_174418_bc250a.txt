@@ -1,0 +1,37 @@
+BC-250 validation run — 2026-12-07T17:44:18-05:00 — host bc250a
+LAN_IP=<LAN_IP>  VPN_IP=<VPN_IP>
+
+== 1. services ==
+  PASS  bedrock-survival active
+  PASS  bedrock-creative active
+  PASS  radmin-vpn (headless) active
+  PASS  linger enabled (VPN starts at boot)
+
+== 2. VPN network state ==
+  PASS  radminvpn0 has VPN IP <VPN_IP>
+  PASS  26.0.0.0/8 route via radminvpn0
+  PASS  radminvpn0 in trusted zone
+
+== 3. NetherNet signaling (TCP, HTTP expected) ==
+  PASS  loopback 127.0.0.1:19132 signaling -> HTTP/1.1 404 Not Found
+  PASS  LAN <LAN_IP>:19132 signaling -> HTTP/1.1 404 Not Found
+  PASS  VPN <VPN_IP>:19132 signaling -> HTTP/1.1 404 Not Found
+  PASS  loopback 127.0.0.1:19134 signaling -> HTTP/1.1 404 Not Found
+  PASS  LAN <LAN_IP>:19134 signaling -> HTTP/1.1 404 Not Found
+  PASS  VPN <VPN_IP>:19134 signaling -> HTTP/1.1 404 Not Found
+
+== 4. RakNet LAN-discovery simulation (what a real client sends) ==
+  NOPONG loopback 127.0.0.1:19132 (no RakNet pong in 3s)
+  NOPONG LAN-unicast <LAN_IP>:19132 (no RakNet pong in 3s)
+  NOPONG VPN <VPN_IP>:19132 (no RakNet pong in 3s)
+  NOPONG loopback 127.0.0.1:19134 (no RakNet pong in 3s)
+  NOPONG LAN-unicast <LAN_IP>:19134 (no RakNet pong in 3s)
+  NOPONG VPN <VPN_IP>:19134 (no RakNet pong in 3s)
+  NOPONG LAN-broadcast 255.255.255.255:19132 (no RakNet pong in 3s)
+
+== 5. NetherNet peer-transport UDP port ==
+  PASS  NetherNet UDP socket bound (:7551)
+
+== summary ==
+PASS=14 FAIL=0 INFO=0
+OVERALL: HEALTHY

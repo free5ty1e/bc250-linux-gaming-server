@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=Radmin VPN
+GenericName=VPN Client
+Comment=Connect to the Radmin virtual LAN (managed by the KDE user service)
+Exec=/home/c/.local/bin/radmin-vpn-gui.sh
+Icon=network-vpn
+Terminal=false
+Categories=Network;VPN;
+StartupNotify=true
+StartupWMClass=RvRvpnGui.exe
+Actions=Restart;Quit;
+
+[Desktop Action Restart]
+Name=Restart Radmin VPN
+Exec=/usr/bin/systemctl --user restart radmin-vpn.service
+Icon=system-reboot
+
+[Desktop Action Quit]
+Name=Stop Radmin VPN
+Exec=/usr/bin/systemctl --user stop radmin-vpn.service
+Icon=system-shutdown

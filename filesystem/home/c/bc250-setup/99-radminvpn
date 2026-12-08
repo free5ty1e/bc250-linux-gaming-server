@@ -1,0 +1,35 @@
+# Radmin VPN for Linux (baptisterajaut v1.1.3), user c, Fedora 45.
+# No unrestricted root shell and no root GUI. The launcher's validation shim
+# uses /usr/bin/true; all other entries are the AppImage's fixed TAP operations.
+Cmnd_Alias RADMIN_VPN_CMDS = \
+    /usr/bin/true, /usr/sbin/true, \
+    /usr/sbin/modprobe tun, \
+    /usr/sbin/ip link delete radminvpn0, \
+    /usr/sbin/ip tuntap add dev radminvpn0 mode tap user c, \
+    /usr/sbin/ip link set radminvpn0 address *, \
+    /usr/sbin/ip link set radminvpn0 up, \
+    /usr/sbin/ip link set radminvpn0 multicast on, \
+    /usr/sbin/ip link set radminvpn0 allmulticast on, \
+    /usr/sbin/ip addr add * dev radminvpn0, \
+    /usr/sbin/ip -6 addr add * dev radminvpn0, \
+    /usr/sbin/ip addr flush dev radminvpn0, \
+    /usr/sbin/ip maddr add 224.0.2.60 dev radminvpn0, \
+    /usr/sbin/ip route add 224.0.2.60/32 dev radminvpn0, \
+    /usr/sbin/ip route replace 26.0.0.0/8 dev radminvpn0, \
+    /usr/sbin/ip route append 255.255.255.255/32 dev radminvpn0 metric 0, \
+    /usr/sbin/ip route append 224.0.0.0/4 dev radminvpn0 metric 0, \
+    /usr/sbin/sysctl -w net.ipv4.conf.radminvpn0.rp_filter=0, \
+    /usr/sbin/sysctl -w net.ipv4.conf.radminvpn0.accept_local=1, \
+    /usr/sbin/nmcli device set radminvpn0 managed no, \
+    /usr/sbin/firewall-cmd --state, \
+    /usr/sbin/firewall-cmd --get-zone-of-interface=radminvpn0, \
+    /usr/sbin/firewall-cmd --zone=trusted --change-interface=radminvpn0, \
+    /usr/sbin/firewall-cmd --zone=trusted --remove-interface=radminvpn0, \
+    /usr/sbin/nft list chains, \
+    /usr/sbin/nft -a list chain inet firewalld *, \
+    /usr/sbin/nft delete rule inet firewalld * handle *, \
+    /usr/sbin/iptables -D INPUT -i radminvpn0 -m comment --comment radmin-vpn-linux -j ACCEPT, \
+    /usr/sbin/ip6tables -D INPUT -i radminvpn0 -m comment --comment radmin-vpn-linux -j ACCEPT, \
+    /usr/sbin/dmesg
+
+c ALL=(root) NOPASSWD: RADMIN_VPN_CMDS

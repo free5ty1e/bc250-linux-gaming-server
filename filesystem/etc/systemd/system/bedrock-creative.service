@@ -1,0 +1,20 @@
+[Unit]
+Description=Minecraft Bedrock Dedicated Server (Creative / SandyboxAlpha)
+Wants=network-online.target
+After=network-online.target bedrock-survival.service
+
+[Service]
+Type=forking
+User=minecraft
+Group=minecraft
+WorkingDirectory=/opt/bedrock-creative
+UMask=0027
+ExecStartPre=+/usr/local/bin/bedrock-backup.sh creative
+ExecStart=/usr/bin/env tmux -L bedrock-creative new-session -d -s creative 'LD_LIBRARY_PATH=. exec ./bedrock_server'
+ExecStop=/usr/bin/env tmux -L bedrock-creative send-keys -t creative:0.0 'stop' Enter
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,25 @@
+[Unit]
+Description=Radmin VPN tunnel (headless, boot-time)
+# Starts at boot via linger, no graphical login required.
+# network-online: the service must reach Radmin's cloud to connect.
+After=network-online.target
+Wants=network-online.target
+# NOTE: no PartOf=plasma-workspace.target - the tunnel must survive
+# Plasma/KDE session restarts, and must run before any login.
+
+[Service]
+Type=simple
+# --no-ui: run headless. A GUI exit (Radmin's in-app updater) must never tear
+# the tunnel down; the desktop icon opens a GUI on demand instead.
+ExecStart=/home/c/bc250-setup/radmin-vpn-headless.sh
+ExecStop=/home/c/Apps/RadminVPN-Linux-x86_64.AppImage --quit
+Restart=always
+RestartSec=15
+StartLimitIntervalSec=0
+TimeoutStopSec=45
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=radmin-vpn
+
+[Install]
+WantedBy=default.target

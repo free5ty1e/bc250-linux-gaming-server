@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Non-interactive sudo adapter for baptisterajaut/radmin-vpn-linux.
+# The AppImage probes credentials with `sudo -v` / `sudo -nv`; with NOPASSWD
+# command rules those probes can still demand a cached credential. Validate
+# with a real, explicitly allowed no-op instead. Never pattern-match command
+# arguments: Radmin's own firewall comment is "radmin-vpn-linux" (contains -v).
+set -u
+
+if [[ ${RVPN_SHIM_DEBUG:-0} == 1 ]]; then
+    printf '[%s] radmin sudo shim:' "$(date -Is)" >> /tmp/radmin-sudo-shim.log
+    printf ' %q' "$@" >> /tmp/radmin-sudo-shim.log
+    printf '\n' >> /tmp/radmin-sudo-shim.log
+fi
+
+validate=0
+prefix=()
+
+# Parse only sudo's leading options. Everything from the command name onward
+# must be forwarded byte-for-byte, even if an argument contains "-v".
+while (($#)); do
+    case "$1" in
+        -A)
+            shift
+            ;;
+        -p)
+            (($# >= 2)) || { echo "radmin sudo shim: -p needs a prompt" >&2; exit 2; }
+            shift 2
+            ;;
+        -v|-nv|-vn|-Av|-vA|-Anv|-Avn|-nAv|-nvA|-vAn|-vnA)
+            validate=1
+            shift
+            ;;
+        -n)
+            # The real sudo invocation below is always non-interactive.
+            shift
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            prefix+=("$1")
+            shift
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+if ((validate)); then
+    exec /usr/bin/sudo -n /usr/bin/true
+fi
+
+# Bash arrays preserve spaces/globs and avoid the old shim's unsafe eval.
+exec /usr/bin/sudo -n "${prefix[@]}" "$@"

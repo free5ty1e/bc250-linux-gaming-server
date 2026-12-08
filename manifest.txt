@@ -1,0 +1,25 @@
+# BC-250 config manifest — path|mode|owner|note
+# Read by backup-bc250.sh and restore-bc250.sh.
+# mode/owner are the TARGET values restore applies (backup records actuals too).
+# Lines starting with # are comments. ROOT-ONLY files need sudo to back up;
+# backup-bc250.sh falls back to `sudo -n` and warns if unavailable.
+/etc/systemd/system/bedrock-survival.service|0644|root:root|minecraft survival unit
+/etc/systemd/system/bedrock-creative.service|0644|root:root|minecraft creative unit (after survival)
+/usr/local/bin/bedrock-backup.sh|0755|root:root|pre-launch world/config backup to NAS
+/usr/local/bin/radmin-vpn-launch.sh|0755|root:root|Radmin GUI launcher (interactive use)
+/usr/local/libexec/radmin-vpn/sudo|0755|root:root|strict sudo adapter for Radmin AppImage probes
+/etc/sudoers.d/99-radminvpn|0440|root:root|NOPASSWD allowlist for Radmin commands (ROOT-ONLY)
+/etc/sudoers.d/cpupower|0440|root:root|NOPASSWD cpupower for user c (ROOT-ONLY)
+/etc/fstab|0644|root:root|MERGE-ONLY on restore (primedatapool CIFS + swapfile)
+/etc/default/grub|0644|root:root|MERGE-ONLY on restore (VRAM args + ACPI early initrd)
+/boot/acpi_override.cpio|0644|root:root|BC-250 ACPI SSDT override (from bc250-acpi-fix)
+/opt/bedrock-survival/server.properties|0644|minecraft:minecraft|Embermarsh survival 19132 nethernet lan-visibility=true
+/opt/bedrock-creative/server.properties|0644|minecraft:minecraft|SandyboxAlpha creative 19134 nethernet lan-visibility=false
+/home/c/bc250-setup/radmin-vpn-headless.sh|0755|c:c|headless boot-time Radmin launcher (--no-ui)
+/home/c/bc250-setup/radmin-vpn-launch.sh|0755|c:c|working copy of /usr/local/bin launcher (display-check fix pending sudo)
+/home/c/bc250-setup/99-radminvpn|0440|root:root|source copy of the sudoers allowlist (readable seed)
+/home/c/.local/bin/radmin-vpn-gui.sh|0755|c:c|on-demand GUI opener (desktop icon)
+/home/c/.config/systemd/user/radmin-vpn.service|0644|c:c|headless boot-time VPN unit (default.target + linger)
+/home/c/.local/share/applications/radmin-vpn.desktop|0644|c:c|app-menu entry (GUI on demand, restart/stop actions)
+/home/c/Desktop/Radmin-VPN.desktop|0755|c:c|desktop icon
+/home/c/.local/share/radmin-vpn-linux/wineprefix/radmin_mac|0644|c:c|stable TAP MAC (identity anchor)
