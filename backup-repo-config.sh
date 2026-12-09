@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# backup-repo-config.sh — archive the GITIGNORED site-specific files that
+# configure this repo (config.env, Radmin identity, captured snapshots, fstab)
+# into a small 7z with repo-relative paths, stored alongside the model backups.
+# Restoring = extract into the repo root.
+#
+# The archive contains real IPs/RID — it is for YOUR NAS, never the public repo.
+#
+# Usage:
+#   ./backup-repo-config.sh [--dest DIR]      # create + self-validate
+#   ./backup-repo-config.sh --verify FILE.7z  # validate an existing archive
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[[ -f "$REPO/config.env" ]] && source "$REPO/config.env"
+DEST="${HF_ARCHIVE_DIR:-$HOME/hf-archive}/bc250-repo-config"
+LOGIN_USER="${LOGIN_USER:-c}"
+
+# Site-specific (gitignored) files, in repo-relative paths
+FILES=(
+    "config.env"
+    "backup-warnings.txt"
+    "filesystem/captured-manifest.txt"
+    "filesystem/captured-system-state.txt"
+    "filesystem/etc/fstab"
+    "filesystem/home/${LOGIN_USER}/.local/share/radmin-vpn-linux/radmin-identity.txt"
+)
+ARCHIVE_NAME="bc250-repo-config_$(date +%Y%m%d_%H%M%S).7z"
+
+log()  { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
+die()  { printf '[x] %s\n' "$*" >&2; exit 1; }
+
+if [[ "${1:-}" == "--dest" ]]; then
+    DEST="$2"; shift 2
+fi
+
+if [[ "${1:-}" == "--verify" ]]; then
+    ARC="${2:?usage: $0 --verify FILE.7z}"
+    TMP="$(mktemp -d)"
+    7z x -y -o"$TMP" "$ARC" >/dev/null || die "extraction failed"
+    fail=0
+    for f in $(cd "$TMP" && find . -type f | sed 's|^\./||'); do
+        if [[ -f "$REPO/$f" ]] && cmp -s "$TMP/$f" "$REPO/$f"; then
+            log "  OK   $f"
+        else
+            log "  DIFF/MISSING $f"; fail=1
+        fi
+    done
+    rm -rf "$TMP"
+    (( fail )) && die "verification FAILED"
+    log "archive verified clean: $ARC"
+    exit 0
+fi
+
+# collect what exists
+PRESENT=()
+for f in "${FILES[@]}"; do
+    [[ -f "$REPO/$f" ]] && PRESENT+=("$f")
+done
+((${#PRESENT[@]})) || die "no site files found to back up (nothing in the list exists)"
+
+mkdir -p "$DEST" 2>/dev/null || die "cannot create $DEST (check NAS mount / HF_ARCHIVE_DIR in config.env)"
+[[ -w "$DEST" ]] || die "$DEST not writable by $(id -un) — remount the NAS writable:
+  sudo mount -o remount,uid=$(id -u),gid=$(id -g) ${NAS_MOUNT:-/mnt/primedatapool}"
+
+ARC="$DEST/$ARCHIVE_NAME"
+log "archiving ${#PRESENT[@]} files -> $ARC"
+( cd "$REPO" && 7z a -t7z -mx=0 -y "$ARC" "${PRESENT[@]}" ) || die "7z failed"
+
+# built-in validation roundtrip
+TMP="$(mktemp -d)"
+7z x -y -o"$TMP" "$ARC" >/dev/null || die "validation extraction failed"
+fail=0
+for f in "${PRESENT[@]}"; do
+    if cmp -s "$REPO/$f" "$TMP/$f"; then
+        log "  OK   $f"
+    else
+        log "  FAIL $f"; fail=1
+    fi
+done
+rm -rf "$TMP"
+(( fail )) && die "VALIDATION FAILED — archive does not match sources"
+log "VALIDATED: $ARC ($(du -h "$ARC" | cut -f1))"
+log "restore: extract into the repo root on the target machine, e.g."
+log "  7z x -y -o/path/to/bc250-server-kit $ARC"
