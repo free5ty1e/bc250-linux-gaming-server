@@ -18,22 +18,21 @@ for a in "$@"; do case "$a" in
     --test) TEST=1 ;; --dry-run) DRY=1 ;; *) echo "unknown arg $a" >&2; exit 2 ;;
 esac; done
 
-DISK="$(findmnt -no SOURCE / | sed 's/[0-9]*$//' | sed 's/p$//' )"
-[[ -b "$DISK" ]] || { echo "cannot resolve system disk from /" >&2; exit 1; }
-[[ -f /etc/default/grub ]] || true
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-[[ -f "$REPO_DIR/config.env" ]] && source "$REPO_DIR/config.env"
-NAS_MOUNT="${NAS_MOUNT:-/mnt/primedatapool}"
-DEST="$NAS_MOUNT/FileSrvData/Ai/bc250-disk-images/$(date +%Y%m%d_%H%M%S)"
-ROOT_SNAP="/.backup-snap-root"
-HOME_SNAP_SRC="/home"; HOME_SNAP="/home/.backup-snap-home"
-# locate subvol mount points
-ROOT_SRC="$(findmnt -no SOURCE /)"      # e.g. /dev/nvme0n1p3[/root]
-HOME_SRC="$(findmnt -no SOURCE /home)"
-
-P2="$(lsblk -rno PATH,NAME "$DISK" | awk '$2=="nvme0n1p2"{print $1}')"
-P3="$(lsblk -rno PATH,NAME "$DISK" | awk '$2=="nvme0n1p3"{print $1}')"
-for P in "$P1" "$P2" "$P3"; do [[ -b "$P" ]] || { echo "missing $P — layout changed?" >&2; exit 1; }; done
+# resolve the system disk from the root mount (btrfs shows SOURCE as
+# /dev/nvme0n1p3[/root] — strip the bracket suffix, then find the parent disk)
+ROOT_SRC="$(findmnt -no SOURCE /)"
+ROOT_PART="${ROOT_SRC%%\[*}"
+DISK="$(lsblk -rno PKNAME "$ROOT_PART")"
+DISK="/dev/$DISK"
+[[ -b "$DISK" ]] || { echo "cannot resolve system disk from $ROOT_SRC" >&2; exit 1; }
+PARTS=($(lsblk -rno PATH,NAME "$DISK" | awk -v b="$(basename "$DISK")" '$2 != b {print $1}' | sort -V))
+if (( ${#PARTS[@]} != 3 )); then
+    echo "expected 3 partitions (EFI, /boot, btrfs) on $DISK, found ${#PARTS[@]}" >&2
+    echo "layout changed — edit the script before imaging" >&2
+    exit 1
+fi
+P1="${PARTS[0]}"; P2="${PARTS[1]}"; P3="${PARTS[2]}"
+for P in "$P1" "$P2" "$P3"; do [[ -b "$P" ]] || { echo "missing $P" >&2; exit 1; }; done
 
 plan() {
     echo "== disk image plan =="
