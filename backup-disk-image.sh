@@ -31,8 +31,6 @@ HOME_SNAP_SRC="/home"; HOME_SNAP="/home/.backup-snap-home"
 ROOT_SRC="$(findmnt -no SOURCE /)"      # e.g. /dev/nvme0n1p3[/root]
 HOME_SRC="$(findmnt -no SOURCE /home)"
 
-P1="$(lsblk -rno NAME,PARTLABEL "$DISK" | awk '$1 ~ /p1$/{print $1; exit}')"
-P1="${DISK}${P1##*/dev/nvme0n1}"; P1="$(lsblk -rno PATH,NAME "$DISK" | awk -v d="$DISK" '$2=="nvme0n1p1"{print $1}')"
 P2="$(lsblk -rno PATH,NAME "$DISK" | awk '$2=="nvme0n1p2"{print $1}')"
 P3="$(lsblk -rno PATH,NAME "$DISK" | awk '$2=="nvme0n1p3"{print $1}')"
 for P in "$P1" "$P2" "$P3"; do [[ -b "$P" ]] || { echo "missing $P — layout changed?" >&2; exit 1; }; done
@@ -76,6 +74,14 @@ for spec in "efi:$P1" "boot:$P2"; do
     if (( TEST )); then dd if="$part" bs=4M status=progress | 7z a -t7z -mx=0 -si "$DEST/$name.dd.7z" >/dev/null
     else dd if="$part" bs=4M status=progress | 7z a -t7z -mx=0 -v50g -si "$DEST/$name.dd.7z" >/dev/null; fi
 done
+
+# cleanup trap: if interrupted, remove the read-only snapshots so a re-run starts clean
+cleanup() {
+    btrfs subvolume delete "$ROOT_SNAP" 2>/dev/null || true
+    btrfs subvolume delete "$HOME_SNAP" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
 
 if (( ! TEST )); then
     # btrfs snapshots (CoW, instant) then send|7z
