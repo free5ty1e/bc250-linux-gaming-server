@@ -12,7 +12,13 @@
 # Usage:
 #   ./backup-hf-model.sh <org/repo> [more repos...] [options]
 # Options:
-#   --dest DIR       base dir (default /mnt/primedatapool/FileSrvData/Ai/hf-archive)
+#   --dest DIR       base dir (default $HF_ARCHIVE_DIR; files/ and 7z/ live under it)
+#   --stage-dir DIR  where downloads land (default $DEST/files). Use a fast local
+#                    disk (USB SSD/HDD) as an intermediate when the NAS is the
+#                    archive target: --stage-dir /mnt/usb/hf-stage --archive-dir ...
+#   --archive-dir DIR  where 7z volumes are written (default $DEST/7z)
+#   --clean-stage    delete staged files after a successful, verified archive
+#                    (reclaims the intermediate disk; the 7z remains)
 #   --mx N           7z compression level. DEFAULT 0 (store) — model weights are
 #                    near-incompressible (expect ~0-3% from max compression for
 #                    many hours of CPU). Raise it only for text-heavy repos.
@@ -31,6 +37,9 @@ REPOS=()
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [[ -f "$_SCRIPT_DIR/config.env" ]] && source "$_SCRIPT_DIR/config.env"
 DEST="${HF_ARCHIVE_DIR:-$HOME/hf-archive}"
+STAGE_DIR=""
+ARCHIVE_DIR=""
+CLEAN_STAGE=0
 MX=0
 VOL=50
 INCLUDE=""
@@ -41,6 +50,9 @@ DRY=0
 while (($#)); do
     case "$1" in
         --dest) DEST="$2"; shift 2 ;;
+        --stage-dir) STAGE_DIR="$2"; shift 2 ;;
+        --archive-dir) ARCHIVE_DIR="$2"; shift 2 ;;
+        --clean-stage) CLEAN_STAGE=1; shift ;;
         --mx) MX="$2"; shift 2 ;;
         --vol) VOL="$2"; shift 2 ;;
         --include) INCLUDE="$2"; shift 2 ;;
@@ -59,12 +71,16 @@ die()  { printf '[x] %s\n' "$*" >&2; exit 1; }
 command -v curl >/dev/null || die "curl missing"
 command -v 7z >/dev/null || command -v 7za >/dev/null || die "7z missing (dnf install p7zip p7zip-plugins)"
 if (( ! DRY )); then
-    mkdir -p "$DEST/files" "$DEST/7z" "$DEST/logs" 2>/dev/null || \
-        die "cannot create $DEST — if this is the NAS mount, make it writable once:
-  sudo mount -o remount,uid=$(id -u),gid=$(id -g) /mnt/primedatapool
-(persist across reboots by changing uid=971,gid=968 to uid=1000,gid=1000 in /etc/fstab)"
-    [[ -w "$DEST/files" ]] || die "$DEST/files not writable by $(id -un) — run:
-  sudo mount -o remount,uid=$(id -u),gid=$(id -g) /mnt/primedatapool"
+    STAGE="${STAGE_DIR:-$DEST/files}"
+    ARCH="${ARCHIVE_DIR:-$DEST/7z}"
+    mkdir -p "$STAGE" "$ARCH" "$DEST/logs" 2>/dev/null || \
+        die "cannot create $STAGE / $ARCH — if this is the NAS mount, make it writable once:
+  sudo mount -o remount,uid=$(id -u),gid=$(id -g) ${NAS_MOUNT:-/mnt/primedatapool}"
+    [[ -w "$STAGE" ]] || die "$STAGE not writable by $(id -un)"
+    [[ -w "$ARCH" ]] || die "$ARCH not writable by $(id -un)"
+else
+    STAGE="${STAGE_DIR:-$DEST/files}"
+    ARCH="${ARCHIVE_DIR:-$DEST/7z}"
 fi
 
 fetch_tree() {  # fetch_tree <repo> -> newline list "path<TAB>size<TAB>sha256-or-"
@@ -90,8 +106,8 @@ PY
 
 for repo in "${REPOS[@]}"; do
     slug="${repo//\//__}"
-    stage="$DEST/files/$slug"
-    logf="$DEST/logs/${slug}_$(date +%Y%m%d_%H%M%S).log"
+    stage="$STAGE/$slug"
+    logf="$(dirname "$STAGE")/logs/${slug}_$(date +%Y%m%d_%H%M%S).log"
     exec > >(tee -a "$logf") 2>&1
     log "=== repo $repo ==="
 
@@ -137,25 +153,34 @@ for repo in "${REPOS[@]}"; do
     log "downloaded/verified: $done_n, already present: $skip_n, failed: $fail"
     (( fail )) && { log "NOT archiving — fix failures and re-run (it resumes)"; continue; }
 
-    # MANIFEST.json (goes inside the archive)
-    python3 - "$repo" "$stage" "/tmp/hf-tree-${slug//\//_}.txt" "$FAST" << 'PY'
-import json, sys, hashlib, datetime
-repo, stage, tree, fast = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
+    # MANIFEST.json (goes inside the archive) — covers files actually staged;
+    # tree entries filtered out (e.g. --include) are recorded as not-downloaded
+    # so a partial archive is self-describing and completable later.
+    python3 - "$repo" "$stage" "/tmp/hf-tree-${slug//\//_}.txt" "$FAST" "$INCLUDE" << 'PY'
+import json, sys, hashlib, os, re, datetime
+repo, stage, tree, fast, include = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", (sys.argv[5] if len(sys.argv) > 5 else "")
+pat = re.compile(include) if include else None
 files = []
 for line in open(tree):
     path, size, sha = line.rstrip("\n").split("\t")
     rec = {"path": path, "size": int(size), "sha256": sha}
-    if sha == "-" and not fast:
-        h = hashlib.sha256()
-        with open(f"{stage}/{path}", "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 24), b""):
-                h.update(chunk)
-        rec["sha256"] = h.hexdigest()
+    local = os.path.join(stage, path)
+    if not os.path.isfile(local):
+        rec["status"] = "not-downloaded"
+    else:
+        if sha == "-" and not fast:
+            h = hashlib.sha256()
+            with open(local, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 24), b""):
+                    h.update(chunk)
+            rec["sha256"] = h.hexdigest()
+        rec["status"] = "ok"
     files.append(rec)
+staged = [f for f in files if f["status"] == "ok"]
 json.dump({"repo": repo, "revision": "main", "created": datetime.datetime.now().isoformat(),
-           "tool": "backup-hf-model.sh (bc250ChrisDevServer)", "files": files},
-          open(f"{stage}/MANIFEST.json", "w"), indent=1)
-print("manifest written")
+           "tool": "backup-hf-model.sh (bc250ChrisDevServer)", "partial": len(staged) != len(files),
+           "files": files}, open(f"{stage}/MANIFEST.json", "w"), indent=1)
+print(f"manifest written: {len(staged)} staged, {len(files)-len(staged)} filtered/not-downloaded")
 PY
 
     if (( NO_ARCHIVE )); then
@@ -163,14 +188,18 @@ PY
         continue
     fi
 
-    log "packing 7z (-mx=$MX=store-mode, volumes ${VOL}G) — fast, weights are incompressible"
-    ( cd "$DEST/files" && 7z a -t7z -mx="$MX" -v"${VOL}g" -y "$DEST/7z/${slug}_$(date +%Y%m%d).7z" "$slug" )
+    log "packing 7z (-mx=$MX store-mode, volumes ${VOL}G) — reading $STAGE, writing $ARCH"
+    ( cd "$STAGE" && 7z a -t7z -mx="$MX" -v"${VOL}g" -y "$ARCH/${slug}_$(date +%Y%m%d).7z" "$slug" )
     rc=$?
     if (( rc == 0 )); then
-        log "archive done: $DEST/7z/${slug}_$(date +%Y%m%d).7z.001 (+volumes)"
-        ls -lh "$DEST/7z/${slug}_"* | tail -3
+        log "archive done: $ARCH/${slug}_$(date +%Y%m%d).7z.001 (+volumes)"
+        ls -lh "$ARCH/${slug}_"* | tail -3
+        if (( CLEAN_STAGE )); then
+            log "--clean-stage: removing $stage"
+            rm -rf "$stage"
+        fi
     else
-        log "7z exited rc=$rc — check volume space (needs ~size of repo free where it writes)"
+        log "7z exited rc=$rc — check volume space (staging kept for re-run)"
     fi
 done
 log "all requested repos processed"

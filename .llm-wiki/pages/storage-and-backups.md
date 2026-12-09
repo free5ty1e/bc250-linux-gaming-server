@@ -10,8 +10,20 @@ tags: [nas, backup, restore, 7z, models, disk-image]
 - **Write access requires a remount as the login user** (the mount force-owns
   everything as uid 971):
   `sudo mount -o remount,uid=$(id -u),gid=$(id -g) /mnt/primedatapool`
-  (persist: change uid/gid in fstab). ALL backup scripts die with this hint if
-  the mount is read-only.
+- **GOTCHA (bit us 2026-12-09):** the share has `x-systemd.idle-timeout=60` —
+  after 60 s idle it unmounts and the next access AUTO-REMOUNTS with the
+  original fstab options, silently wiping a manual remount. Persist by editing
+  `/etc/fstab`: change `uid=minecraft,gid=minecraft` to `uid=1000,gid=1000`
+  (login user), then `sudo systemctl daemon-reload && sudo mount -o remount /mnt/primedatapool`.
+- **Two workflows** (backup-hf-model.sh):
+  1. *NAS-direct* (default): stage + archive both under
+     `$HF_ARCHIVE_DIR` — no intermediate disk needed for pure archival.
+  2. *USB-intermediate*: `--stage-dir /mnt/usb-models/hf-stage
+     --archive-dir "$HF_ARCHIVE_DIR/7z" --clean-stage` — downloads land on a
+     fast local USB disk, 7z streams USB→NAS, staging reclaimed after success.
+     Used when the drive will later HOST models for local inference, or when
+     the 4 TB HDD is the working disk. `./setup-usb-staging.sh <partition>`
+     mounts + prepares a removable drive (sudo).
 - Site values in config.env: NAS_HOST, NAS_SHARE, NAS_MOUNT, HF_ARCHIVE_DIR.
 
 ## Tool map (all in the repo)
