@@ -18,6 +18,13 @@
    third-party machine names or credentials. Site values live in `config.env`
    (gitignored).
 
+## Knowledge & capability policy (owner directive)
+- After completing any unit of work that produced durable knowledge: **update
+  `.llm-wiki/`** (ingest per its SCHEMA.md — pages, index, log).
+- If a new capability was learned/gained/validated: **consider capturing it as a
+  repo skill** in `.agents/skills/` (installed to `~/.agents/skills/`).
+- Same policy applies to the oculus-dk2-revive repo.
+
 ## Orientation (30 seconds)
 - Durable knowledge: `.llm-wiki/index.md` (Karpathy-pattern wiki; see its SCHEMA.md).
 - Site-specific values: `config.env` (gitignored; template: config.env.example).
