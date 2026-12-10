@@ -42,9 +42,16 @@ PY
 confirm "!!! EVERYTHING on $TARGET will be DESTROYED. Continue?" || { echo "aborted"; exit 1; }
 
 # 1. partition table
-log "restoring GPT from partition-table.sgdisk"
-sgdisk --loadback "$SRC_DIR/partition-table.sgdisk" "$TARGET"
-sgdisk -p "$TARGET"
+if [[ -f "$SRC_DIR/partition-table.sgdisk" ]]; then
+    log "restoring GPT from partition-table.sgdisk"
+    sgdisk --loadback "$SRC_DIR/partition-table.sgdisk" "$TARGET"
+elif [[ -f "$SRC_DIR/partition-table.sfdisk" ]]; then
+    log "restoring partition layout from partition-table.sfdisk (sfdisk)"
+    sfdisk --force "$TARGET" < "$SRC_DIR/partition-table.sfdisk"
+else
+    echo "no partition table found in $SRC_DIR" >&2; exit 1
+fi
+sgdisk -p "$TARGET" 2>/dev/null || sfdisk -l "$TARGET" || true
 
 # 2. larger-target expansion of the LAST partition (p3) BEFORE writing data
 if [[ "$SOURCE_SIZE_SECTORS" != "0" ]]; then
@@ -53,11 +60,18 @@ if [[ "$SOURCE_SIZE_SECTORS" != "0" ]]; then
         EXTRA=$(( (TARGET_SECTORS - SOURCE_SIZE_SECTORS) * 512 / 1024 / 1024 / 1024 ))
         log "target is ~${EXTRA} GiB larger than the source image"
         if confirm "Expand the last partition (btrfs) to use the whole disk?"; then
-            P3_START="$(sgdisk -p "$TARGET" | awk '$1=="3"{print $2}')"
-            log "recreating p3 with start=$P3_START to end-of-disk"
-            sgdisk -d 3 "$TARGET"
-            sgdisk -e "$TARGET" >/dev/null
-            sgdisk -n "3:${P3_START}:0" -t 3:8300 "$TARGET"
+            if command -v sgdisk >/dev/null && [[ -f "$SRC_DIR/partition-table.sgdisk" ]]; then
+                P3_START="$(sgdisk -p "$TARGET" | awk '$1=="3"{print $2}')"
+                sgdisk -d 3 "$TARGET"
+                sgdisk -e "$TARGET" >/dev/null
+                sgdisk -n "3:${P3_START}:0" -t 3:8300 "$TARGET"
+            else
+                P3_START="$(sfdisk -l "$TARGET" 2>/dev/null | awk '/p3/{print int($2/1024)}')"
+                START_SECT="$(sfdisk -d "$TARGET" 2>/dev/null | awk '/p3/{print $4}')"
+                sfdisk --force --delete "$TARGET" 3
+                echo ",${START_SECT},," | sfdisk --force -N 3 "$TARGET"
+            fi
+            log "recreating p3 with start=${START_SECT:-$P3_START} to end-of-disk"
             partprobe "$TARGET" || true
             EXPANDED=1
         fi

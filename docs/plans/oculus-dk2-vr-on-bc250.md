@@ -125,14 +125,28 @@ each title's Steam page for "SteamVR" support before buying.
 Cleanup / rollback between options: `vr/90-cleanup-vr.sh` (unregisters the
 SteamVR driver, removes builds; SteamVR install kept unless `--purge`).
 
-## 5. Risks register
+## 5. Thermal baseline (measured 2026-12-09/10)
+
+| Condition | Tctl (package) | GPU | Notes |
+|---|---|---|---|
+| Idle, boost capped 1.6-1.8 GHz | ~49-52 °C (120-125 °F) | ~44 °C | quiet-office baseline |
+| Idle, boost uncapped overnight | ~54-57 °C (130-135 °F) | ~46 °C | schedutil parks cores higher |
+| During GLM downloads / light runs | 46-48 °C | 46 °C | network-bound, cool |
+
+Silicon Tjmax class ≈ 95 °C — idle has **huge margin**; the uncapped-idle
+delta is schedutil holding higher clocks. VR guidance: run `watch -n5 sensors`
+in a second terminal during sessions; **abort if Tctl sustains >85 °C**; the
+DK2-era titles are light, Elite medium. Drop `sudo cpupower frequency-set -g
+powersave` if office heat matters more than boost.
+
+## 6. Risks register
 1. **DP→HDMI + 75 Hz** — if the adapter negotiates 60 Hz, DK2 still works (judder worse); test modes via `cvt`/kscreen.
 2. **SteamVR Linux + RADV** — least-tested link; if the compositor fails, fall back to `--test`-style isolation (run SteamVR with `--no-compositor`? not supported; instead capture logs, report upstream).
 3. **Proton + VR + Elite** — gold tier flat-panel; VR-under-Proton is the added variable (phase 6 gate).
 4. **GPU wedge** — supervised sessions only; full power cycle drill known ([[gpu-compute]]).
 5. **DK2 camera exposure/lighting** — IR LEDs need a dim room; same as 2014.
 
-## 6. References
+## 7. References
 [OpenHMD](https://github.com/OpenHMD/OpenHMD) (unmaintained; DK2 driver) ·
 [SteamVR-OpenHMD](https://github.com/ChristophHaag/SteamVR-OpenHMD) ·
 [xr-hardware udev rules](https://gitlab.freedesktop.org/monado/utilities/xr-hardware) ·

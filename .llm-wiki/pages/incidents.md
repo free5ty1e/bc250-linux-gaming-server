@@ -13,6 +13,10 @@ tags: [incidents, timeline]
 | 2026-12-07 (after reboot) | Low resolution, no GPU telemetry | Reboot activated half-installed kernel 7.3.8 (amdgpu missing) | Boot 7.3.6 + power cycle; remove broken kernel ([[kernel-and-updates]]) |
 | 2026-12-08 | Minecraft LAN join fails (`initialconnection-145`) on discovered entry; manual Add Server works | Discovered entry advertises an unreachable endpoint (unconfirmed) | Manual Add Server; discovery investigation open ([[minecraft-bedrock]]) |
 
+| 2026-12-10 | `btrfs snapshot -r /` failed "Text file busy" | **active swapfile in the root subvol** (/swapfile.ai) — known btrfs limitation | backup script now swapoff/swapon around snapshots |
+| 2026-12-09/10 | NAS vanished mid-download ("Host is down", ~40 min) | fileserver outage (unrelated to this box) | toolchain resumed cleanly; script now waits up to 30 min for storage to return |
+| 2026-12-10 | `dnf install gptfdisk` — no such package | Fedora names it **gdisk** | corrected in scripts/docs |
+
 ## Standing recovery drills
 - GPU wedged / display degraded → [[kernel-and-updates]] + [[gpu-compute]].
 - VPN down or wrong IP → [[radmin-vpn]] (service log first, then RID recovery).

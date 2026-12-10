@@ -70,7 +70,7 @@ if (( DRY )); then exit 0; fi
 
 mkdir -p "$DEST"
 command -v 7z >/dev/null || { echo "7z missing" >&2; exit 1; }
-command -v sgdisk >/dev/null || echo "[!] sgdisk missing (dnf install gptfdisk) — falling back to sfdisk table dump only"
+command -v sgdisk >/dev/null || echo "[!] sgdisk missing (dnf install gdisk) — falling back to sfdisk table dump only"
 command -v sfdisk >/dev/null || { echo "sfdisk missing (util-linux) — cannot save partition table" >&2; exit 1; }
 
 # ── metadata ────────────────────────────────────────────────────────────────
@@ -99,6 +99,14 @@ done
 
 if (( ! TEST )); then
     # ── btrfs snapshots (CoW, instant) then send | 7z ───────────────────────
+    # ETXTBSY workaround: an ACTIVE SWAPFILE inside the subvol being snapshotted
+    # makes snapshot creation fail with "Text file busy" (/swapfile.ai lives in
+    # the root subvol). Swap off for the send, back on afterwards.
+    SWAP_DEV="$(swapon --show=NAME --noheadings 2>/dev/null | grep '^/swap' || true)"
+    if [[ -n "$SWAP_DEV" ]]; then
+        log "temporarily disabling swap ($SWAP_DEV) — snapshot ETXTBSY workaround"
+        swapoff "$SWAP_DEV"
+    fi
     btrfs subvolume delete "$ROOT_SNAP" 2>/dev/null || true
     btrfs subvolume snapshot -r / "$ROOT_SNAP"
     log "sending root subvol (this is the big one — ~208 GB at network speed)..."
@@ -109,6 +117,10 @@ if (( ! TEST )); then
     log "sending home subvol..."
     btrfs send "$HOME_SNAP" | 7z a -t7z -mx=0 -v50g -si "$DEST/home.btrfs.7z" >/dev/null
     log "home subvol archived."
+    if [[ -n "${SWAP_DEV:-}" ]]; then
+        swapon "$SWAP_DEV"
+        log "swap re-enabled ($SWAP_DEV)"
+    fi
 fi
 
 sync

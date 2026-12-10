@@ -12,6 +12,14 @@ server so future agents/humans don't re-derive it.
    The agent owns this layer entirely.
 3. **Schema** (this file): conventions + workflows.
 
+## Guardrails (owner directive, 2026-12-10 — see also /AGENTS.md)
+- **NEVER run destructive commands** (deletions, overwrites, service stops,
+  shutdowns) without explicit user approval in the current conversation.
+- **The file server/NAS is off limits for destructive/write actions** unless
+  the user explicitly asks in the moment. Read-only inspection is fine.
+- Never sudo without explicit per-action approval.
+- Record proposed-but-not-run destructive commands for the user to execute.
+
 ## Conventions
 - **Sanitized**: this repo is PUBLIC. Never write real IPs, Radmin network names,
   RIDs, machine names of third parties, or passwords into any page. Site-specific

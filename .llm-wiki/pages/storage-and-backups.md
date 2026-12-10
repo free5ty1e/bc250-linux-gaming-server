@@ -36,6 +36,14 @@ tags: [nas, backup, restore, 7z, models, disk-image]
 | `restore-disk-image.sh` | restore to same/larger disk, prompts to auto-expand partitions | target disk |
 | `backup-bc250.sh` | refreshes `filesystem/` snapshots + Radmin identity | in-repo (gitignored site files) |
 
+## GLM archival decision (2026-12-10)
+Owner decision: archive **only the two BF16 upstream repos** (GLM-5.3 0.76 TB +
+GLM-5.3-Flash 0.33 TB). Clarifications: Flash is a *sibling* model (320B/18B MoE),
+not a distill of GLM-5.3; the unsloth GGUF repos are *quantizations* (bit-reduced
+copies, 12 permutations, 2.55 + 5.95 TB), not additional models. `backup-glm-models.sh`
+defaults to the two BF16 repos; `--with-ggufs` adds practical Q4 quants;
+`--everything` adds all permutations (~9.6 TB).
+
 ## HF model preservation notes
 - Default 7z = **store mode (-mx=0)**: model weights are incompressible; max
   compression burns hours for ~0-3%.

@@ -1,5 +1,5 @@
 ---
-name: bc250-first-responder
+ bc250-first-responder
 description: Triage and health-check the BC-250 Fedora server (Radmin VPN, Minecraft servers, GPU). Use when something is down, degraded, wedged, or when asked for a status/health check on bc250a.
 ---
 
@@ -26,3 +26,6 @@ description: Triage and health-check the BC-250 Fedora server (Radmin VPN, Minec
 4. Sudo is a strict allowlist here (Radmin commands, dmesg, cpupower). Arbitrary
    root needs the user — plan diagnostics around it or ask.
 5. File anything durable you learn back into the wiki (see `.llm-wiki/SCHEMA.md`).
+
+## GUARDRAIL (owner directive)
+Never run destructive commands (deletions, overwrites, service stops) on your own — especially on the NAS/file server, which is OFF LIMITS for write/destructive actions without explicit per-action user approval. Propose commands for the user to run; read-only inspection is always fine.

@@ -1,5 +1,5 @@
 ---
-name: bc250-backups
+ bc250-backups
 description: Create, verify and restore BC-250 backups — repo site-config 7z, Hugging Face model preservation (GLM models), and full-disk imaging with restore to a larger drive. Use for backup, archive, restore, migration or disaster-recovery tasks.
 ---
 
@@ -25,3 +25,6 @@ that page); scripts also auto-detect and print the exact command.
 - After ANY backup: validate (the repo-config script does it automatically; for
   models run `./restore-hf-model.sh --fast` against the archive).
 - Site values: config.env (NAS paths, HF_ARCHIVE_DIR).
+
+## GUARDRAIL (owner directive)
+Never run destructive commands (deletions, overwrites, service stops) on your own — especially on the NAS/file server, which is OFF LIMITS for write/destructive actions without explicit per-action user approval. Propose commands for the user to run; read-only inspection is always fine.
