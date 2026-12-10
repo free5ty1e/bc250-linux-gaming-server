@@ -25,6 +25,17 @@ KDE. Hostname `bc250a` (config.env: BC_HOSTNAME).
   in /etc/default/grub, then `grub2-mkconfig -o /boot/grub2/grub.cfg`.
 - Result: scaling 800 MHz–3.2 GHz works (verify `lscpu` max MHz).
 
+## Measured performance (2026-12-09)
+- **GPU**: 24 active CUs, RDNA1 (gfx_v10_0, GFX1013) — dmesg: "SE 2, SH per SE 2,
+  CU per SH 10, active_cu_number 24". sclk states 1000/1500/2000 MHz ->
+  **~6.1 TFLOPS FP32 at 2 GHz** (24x64x2x2e9). Compare GTX 580 = 1.58 TFLOPS.
+- **CPU**: 7-Zip bench mt1 = 3,256 MIPS / mt12 = 31,389 MIPS (after the user
+  raised the boost ceiling from a 1.9 GHz cap to full 3.2 GHz — single-thread
+  improved 2,218 -> 3,256, +47%). Reference: i7-4790K ≈ 5,000-5,300 mt1 MIPS.
+- CPU freq notes: `lscpu` reports max 3.2 GHz (acpi-fix SSDT-PST governs the
+  table); cpupower is NOPASSWD-allowed. If benchmarks look low, CHECK THE CLOCK
+  first — a 1.9 GHz cap makes the chip look 40% slower.
+
 ## Power
 - **Idle ~80 W** — hot for an office. Serving Minecraft can move to a ~24 W
   laptop; see [[minecraft-bedrock]] and the `minecraft-stack.sh` switcher.
