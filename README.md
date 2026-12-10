@@ -29,6 +29,8 @@ Scripts fall back to auto-detection without it.
 | `backup-repo-config.sh` | 7z of the gitignored site-config files (self-validating) → NAS, alongside model backups. |
 | `backup-disk-image.sh` / `restore-disk-image.sh` | Live system-disk imaging (btrfs send + dd) and bare-metal restore incl. automatic partition expansion for larger drives. See `docs/disaster-recovery.md`. |
 | `backup-glm-models.sh` | One command to preserve GLM-5.3 + GLM-5.3-Flash (+ unsloth GGUFs) to the NAS. |
+| `docs/plans/oculus-dk2-vr-on-bc250.md` | Plan: Oculus DK2 + SteamVR on the BC-250 (Elite Dangerous, Vivecraft, DK2-era demos + Nintendo/Sega VR remakes, with archived demo links). |
+| `vr/` | DK2 VR experiment automation (phase scripts + wizard) — supervised sessions only. |
 | `.llm-wiki/` | Durable operational knowledge base (Karpathy-pattern) for future sessions/agents. |
 | `.agents/skills/` | Agent skills (first-responder, radmin, minecraft-ops, gpu-safety, backups) — auto-load when working in this repo. |
 | `config.env.example` | Template for site-specific values. |

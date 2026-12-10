@@ -26,3 +26,12 @@ Power switcher (on/off/status incl. VPN + linger) and repo-config 7z backup
   permission (remount needed), see [[storage-and-backups]].
 - Power posture: radmin-vpn stopped + disabled, linger off (bedrock units still
   need sudo to stop — in checklist).
+## [2026-12-09] ingest | Oculus DK2 VR plan (docs/plans/)
+Feasibility researched: primary stack = SteamVR Linux + SteamVR-OpenHMD driver
+(ChristophHaag, active) + OpenHMD DK2 driver (classic, proven); Elite Dangerous
+via Proton (ProtonDB gold) + Vivecraft for Minecraft Java VR; LibOVR/Direct-to-
+Rift demos = Linux dead end (preserved via archive.org links). Games tables:
+DK2-era demos + Nintendo/Sega remakes (sm64vr, MegaMan64RecompiledVR, Duck Hunt
+Unity, Punch-Out Doom mod). Automation: vr/ phase scripts + wizard. Hardware
+notes: NO HDMI on this board — DP→HDMI adapter is the display chain; DK2 camera
+needs xr-hardware udev rules. New page candidate when implemented.
