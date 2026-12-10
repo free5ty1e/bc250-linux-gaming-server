@@ -117,6 +117,11 @@ if (( ! TEST )); then
     log "sending home subvol..."
     btrfs send "$HOME_SNAP" | 7z a -t7z -mx=0 -v50g -si "$DEST/home.btrfs.7z" >/dev/null
     log "home subvol archived."
+    # delete snapshots BEFORE re-enabling swap: the swapfile's extents are
+    # shared with the snapshots while they exist, and swapon() refuses
+    # extent-shared files (EINVAL) — the trap-only cleanup was too late.
+    btrfs subvolume delete "$ROOT_SNAP" 2>/dev/null || true
+    btrfs subvolume delete "$HOME_SNAP" 2>/dev/null || true
     if [[ -n "${SWAP_DEV:-}" ]]; then
         swapon "$SWAP_DEV"
         log "swap re-enabled ($SWAP_DEV)"
