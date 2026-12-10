@@ -18,40 +18,60 @@ for a in "$@"; do case "$a" in
     --test) TEST=1 ;; --dry-run) DRY=1 ;; *) echo "unknown arg $a" >&2; exit 2 ;;
 esac; done
 
-# resolve the system disk from the root mount (btrfs shows SOURCE as
-# /dev/nvme0n1p3[/root] — strip the bracket suffix, then find the parent disk)
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[[ -f "$REPO_DIR/config.env" ]] && source "$REPO_DIR/config.env"
+NAS_MOUNT="${NAS_MOUNT:-/mnt/primedatapool}"
+DEST="$NAS_MOUNT/FileSrvData/Ai/bc250-disk-images/$(date +%Y%m%d_%H%M%S)"
+
+log() { echo "[$(date +%H:%M:%S)] $*"; }
+
+# ── resolve system disk from the root mount ─────────────────────────────────
+# btrfs mounts show SOURCE as /dev/nvme0n1p3[/root] — strip the bracket suffix,
+# find the parent disk via lsblk PKNAME, then enumerate its partitions.
 ROOT_SRC="$(findmnt -no SOURCE /)"
 ROOT_PART="${ROOT_SRC%%\[*}"
 DISK="$(lsblk -rno PKNAME "$ROOT_PART")"
 DISK="/dev/$DISK"
 [[ -b "$DISK" ]] || { echo "cannot resolve system disk from $ROOT_SRC" >&2; exit 1; }
-PARTS=($(lsblk -rno PATH,NAME "$DISK" | awk -v b="$(basename "$DISK")" '$2 != b {print $1}' | sort -V))
+mapfile -t PARTS < <(lsblk -rno PATH,NAME "$DISK" | awk -v b="$(basename "$DISK")" '$2 != b {print $1}' | sort -V)
 if (( ${#PARTS[@]} != 3 )); then
     echo "expected 3 partitions (EFI, /boot, btrfs) on $DISK, found ${#PARTS[@]}" >&2
-    echo "layout changed — edit the script before imaging" >&2
+    echo "layout changed — edit this script before imaging" >&2
     exit 1
 fi
 P1="${PARTS[0]}"; P2="${PARTS[1]}"; P3="${PARTS[2]}"
 for P in "$P1" "$P2" "$P3"; do [[ -b "$P" ]] || { echo "missing $P" >&2; exit 1; }; done
 
+# ── btrfs snapshot paths (created on the live fs, deleted after send) ───────
+ROOT_SNAP="/.backup-snap-root"
+HOME_SNAP_SRC="/home"
+HOME_SNAP="/home/.backup-snap-home"
+
+cleanup() {
+    btrfs subvolume delete "$ROOT_SNAP" 2>/dev/null || true
+    btrfs subvolume delete "$HOME_SNAP" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
 plan() {
     echo "== disk image plan =="
-    echo "  disk:      $DISK ($(lsblk -bno SIZE "$DISK" | numfmt --to=iec 2>/dev/null || echo '?'))"
+    echo "  disk:      $DISK ($(lsblk -bdno SIZE "$DISK" | numfmt --to=iec 2>/dev/null || echo '?'))"
     echo "  p1 EFI:    $P1 (dd)"
     echo "  p2 /boot:  $P2 (dd)"
     echo "  p3 btrfs:  $P3 -> snapshots $ROOT_SNAP + $HOME_SNAP -> btrfs send | 7z store-mode 50G volumes"
     echo "  metadata:  sgdisk table, blkid, lsblk -f, fstab, BLS entries"
     echo "  dest:      $DEST"
     (( TEST )) && echo "  MODE: --test (boot partitions + metadata only)"
+    return 0
 }
 
 plan
-(( DRY )) && exit 0
+if (( DRY )); then exit 0; fi
 
 mkdir -p "$DEST"
 command -v 7z >/dev/null || { echo "7z missing" >&2; exit 1; }
 
-# metadata (everything a restore needs to reconstruct decisions)
+# ── metadata ────────────────────────────────────────────────────────────────
 {
     echo "# $(date -Is)"
     echo "== lsblk -f =="; lsblk -f
@@ -64,41 +84,28 @@ command -v 7z >/dev/null || { echo "7z missing" >&2; exit 1; }
 } > "$DEST/METADATA.txt"
 sgdisk --backup "$DEST/partition-table.sgdisk" "$DISK" || true
 
-log() { echo "[$(date +%H:%M:%S)] $*"; }
-
-# boot partitions (dd, store-mode 7z)
+# ── boot partitions (dd | 7z store-mode) ────────────────────────────────────
 for spec in "efi:$P1" "boot:$P2"; do
     name="${spec%%:*}"; part="${spec##*:}"
-    log "dd $part -> $name.7z"
-    if (( TEST )); then dd if="$part" bs=4M status=progress | 7z a -t7z -mx=0 -si "$DEST/$name.dd.7z" >/dev/null
-    else dd if="$part" bs=4M status=progress | 7z a -t7z -mx=0 -v50g -si "$DEST/$name.dd.7z" >/dev/null; fi
+    log "dd $part -> $name.dd.7z"
+    dd if="$part" bs=4M status=progress | 7z a -t7z -mx=0 -si "$DEST/$name.dd.7z" >/dev/null
 done
 
-# cleanup trap: if interrupted, remove the read-only snapshots so a re-run starts clean
-cleanup() {
-    btrfs subvolume delete "$ROOT_SNAP" 2>/dev/null || true
-    btrfs subvolume delete "$HOME_SNAP" 2>/dev/null || true
-}
-trap cleanup EXIT INT TERM
-
-
 if (( ! TEST )); then
-    # btrfs snapshots (CoW, instant) then send|7z
+    # ── btrfs snapshots (CoW, instant) then send | 7z ───────────────────────
     btrfs subvolume delete "$ROOT_SNAP" 2>/dev/null || true
     btrfs subvolume snapshot -r / "$ROOT_SNAP"
-    log "sending root subvol (this is the big one)..."
+    log "sending root subvol (this is the big one — ~208 GB at network speed)..."
     btrfs send "$ROOT_SNAP" | 7z a -t7z -mx=0 -v50g -si "$DEST/root.btrfs.7z" >/dev/null
-    log "root done."
+    log "root subvol archived."
     btrfs subvolume delete "$HOME_SNAP" 2>/dev/null || true
     btrfs subvolume snapshot -r "$HOME_SNAP_SRC" "$HOME_SNAP"
     log "sending home subvol..."
     btrfs send "$HOME_SNAP" | 7z a -t7z -mx=0 -v50g -si "$DEST/home.btrfs.7z" >/dev/null
-    log "home done."
-    btrfs subvolume delete "$ROOT_SNAP"
-    btrfs subvolume delete "$HOME_SNAP"
+    log "home subvol archived."
 fi
 
 sync
 log "COMPLETE: $DEST"
-du -sh "$DEST"/* | sort -h | tail -5
+du -sh "$DEST"/* 2>/dev/null | sort -h | tail -5
 log "Next: keep this disk intact until a restore drill has verified the image."
