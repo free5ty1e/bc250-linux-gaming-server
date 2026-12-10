@@ -55,7 +55,7 @@ trap cleanup EXIT INT TERM
 
 plan() {
     echo "== disk image plan =="
-    echo "  disk:      $DISK ($(lsblk -bdno SIZE "$DISK" | numfmt --to=iec 2>/dev/null || echo '?'))"
+    echo "  disk:      $DISK ($(lsblk -b -d -n -o SIZE -- "$DISK" | head -1 | numfmt --to=iec 2>/dev/null || echo '?'))"
     echo "  p1 EFI:    $P1 (dd)"
     echo "  p2 /boot:  $P2 (dd)"
     echo "  p3 btrfs:  $P3 -> snapshots $ROOT_SNAP + $HOME_SNAP -> btrfs send | 7z store-mode 50G volumes"
@@ -70,6 +70,8 @@ if (( DRY )); then exit 0; fi
 
 mkdir -p "$DEST"
 command -v 7z >/dev/null || { echo "7z missing" >&2; exit 1; }
+command -v sgdisk >/dev/null || echo "[!] sgdisk missing (dnf install gptfdisk) — falling back to sfdisk table dump only"
+command -v sfdisk >/dev/null || { echo "sfdisk missing (util-linux) — cannot save partition table" >&2; exit 1; }
 
 # ── metadata ────────────────────────────────────────────────────────────────
 {
@@ -82,7 +84,11 @@ command -v 7z >/dev/null || { echo "7z missing" >&2; exit 1; }
     echo "== grubby default =="; grubby --info=DEFAULT 2>/dev/null || true
     echo "== subvols =="; btrfs subvolume list / 2>/dev/null || true
 } > "$DEST/METADATA.txt"
-sgdisk --backup "$DEST/partition-table.sgdisk" "$DISK" || true
+if command -v sgdisk >/dev/null; then
+    sgdisk --backup "$DEST/partition-table.sgdisk" "$DISK"
+else
+    sfdisk -d "$DISK" > "$DEST/partition-table.sfdisk" || true
+fi
 
 # ── boot partitions (dd | 7z store-mode) ────────────────────────────────────
 for spec in "efi:$P1" "boot:$P2"; do
