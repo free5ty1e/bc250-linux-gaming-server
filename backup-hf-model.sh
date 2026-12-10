@@ -131,6 +131,13 @@ for repo in "${REPOS[@]}"; do
         if [[ -f "$out" && "$(stat -c %s "$out" 2>/dev/null || echo 0)" == "$size" ]]; then
             skip_n=$((skip_n+1))
         else
+            # outage-tolerant wait: if the storage target vanished (NAS down),
+            # pause up to 30 min before marking the file failed
+            waited=0
+            while [[ ! -w "$STAGE" && $waited -lt 1800 ]]; do
+                (( waited == 0 )) && log "  [!] storage not writable (NAS down?) — waiting..."
+                sleep 60; waited=$((waited+1))
+            done
             mkdir -p "$(dirname "$out")"
             log "GET $path ($(python3 -c "print(f'{$size/1e9:.2f} GB')"))"
             curl -sfL --retry 8 --retry-delay 10 --retry-all-errors -C - \
