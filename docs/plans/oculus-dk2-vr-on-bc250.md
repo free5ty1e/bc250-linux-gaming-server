@@ -51,7 +51,7 @@ NOPASSWD-allowed for tuning.)*
 | **A** | **SteamVR (Linux) + [SteamVR-OpenHMD](https://github.com/ChristophHaag/SteamVR-OpenHMD) driver + OpenHMD DK2** | **PRIMARY.** Active project (updated 2026-10). OpenHMD itself is unmaintained (README says so) but its DK2 driver is the proven classic; the submodule build pins it. `register.sh`/`unregister.sh` wire the driver into SteamVR cleanly (backs up your vrsettings) |
 | B | OpenHMD standalone sanity check (`openhmd_simple_example`) | step 1 — proves headset + camera + tracking WITHOUT SteamVR |
 | C | Monado (OpenXR) | no DK2 driver found in Monado's driver set (evidence of absence); revisit only if A fails |
-| D | Direct-to-Rift apps (Oculus LibOVR 0.4–0.8 runtime) | **dead end on Linux** — Proton's vrclient only translates OpenVR, there is no Linux LibOVR, and a Windows VM has no GPU passthrough on this board. Affects most DK2-era Unity demos (see table) |
+| D | Direct-to-Rift apps (Oculus LibOVR 0.4–0.8 runtime) | **dead end on Linux today** — BUT see the follow-up plan: [dk2-revive-libovr-compat.md](dk2-revive-libovr-compat.md) proposes building exactly this missing piece (LibOVR shim → OpenVR inside Proton) |
 | E | Proton + SteamVR for Windows OpenVR games | **Elite Dangerous path** — ProtonDB **gold** (1028 reports); VR adds the SteamVR-Linux link (phase 4 test) |
 
 ## 3. Title compatibility

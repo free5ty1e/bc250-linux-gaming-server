@@ -35,3 +35,10 @@ DK2-era demos + Nintendo/Sega remakes (sm64vr, MegaMan64RecompiledVR, Duck Hunt
 Unity, Punch-Out Doom mod). Automation: vr/ phase scripts + wizard. Hardware
 notes: NO HDMI on this board — DP→HDMI adapter is the display chain; DK2 camera
 needs xr-hardware udev rules. New page candidate when implemented.
+## [2026-12-10] ingest | DK2 Revive plan (docs/plans/dk2-revive-libovr-compat.md)
+New project plan: clean-room LibOVR 0.4-0.8 shim (drop-in DLL in Proton) that
+translates DK2-era Oculus API calls to OpenVR -> our SteamVR-OpenHMD stack.
+Prior art: Revive (1.x->OpenVR, Windows), XRizer (OpenVR->OpenXR). Toolchain:
+REA (morluto/rea, 495k stars) for binary analysis — setup needs owner approval
+( modifies agent config; manual MCP registration possible for Pi). Recon started
+(Aaaaculus zip downloading); corpus = archived demos. Phases 0-8 defined.
