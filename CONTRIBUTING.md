@@ -1,5 +1,12 @@
 # Development cycle (bc250-linux-gaming-server)
 
+## Branching & PRs
+- `master` is protected by convention: **no direct commits**.
+- Branch names: `feature/<topic>`, `bugfix/<topic>`, `docs/<topic>`. Open PRs at
+  https://github.com/free5ty1e/bc250-linux-gaming-server/compare and follow CI.
+- CI runs: bash -n on all scripts, shellcheck (error severity), manifest lint,
+  site-hygiene (no config.env/snapshots tracked), wiki lint.
+
 ## The maintenance loop (every change)
 1. Make the change on the box.
 2. Update the guide (`docs/AMD BC-250 ... Guide (V##).md`) — what/why + exact commands.

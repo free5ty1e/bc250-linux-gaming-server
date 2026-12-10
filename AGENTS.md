@@ -18,6 +18,15 @@
    third-party machine names or credentials. Site values live in `config.env`
    (gitignored).
 
+## BRANCH POLICY (owner directive, 2026-12-10)
+- **Never commit directly to `master`/`main`.** Work on a feature/bugfix branch
+  (`feature/<topic>`, `bugfix/<topic>`, `docs/<topic>`) — one the owner created
+  or one you create with an appropriate name — push it, and open a PR
+  (https://github.com/free5ty1e/bc250-linux-gaming-server/compare). CI must be
+  green before merge.
+- If a commit accidentally lands on the main branch: do NOT force-push on your
+  own — branch from it and propose the reset to the owner.
+
 ## Knowledge & capability policy (owner directive)
 - After completing any unit of work that produced durable knowledge: **update
   `.llm-wiki/`** (ingest per its SCHEMA.md — pages, index, log).

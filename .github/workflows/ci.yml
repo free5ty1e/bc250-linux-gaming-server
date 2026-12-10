@@ -1,0 +1,50 @@
+name: ci
+on:
+  push:
+    branches-ignore: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: shell syntax (bash -n) on every tracked script
+        run: |
+          set -e
+          mapfile -t scripts < <(git ls-files '*.sh')
+          echo "${#scripts[@]} scripts"
+          for f in "${scripts[@]}"; do bash -n "$f"; echo "  OK  $f"; done
+
+      - name: shellcheck (error severity)
+        run: |
+          mapfile -t scripts < <(git ls-files '*.sh')
+          shellcheck -S error "${scripts[@]}"
+
+      - name: manifest lint (format, modes, .example coverage)
+        run: python3 .github/scripts/lint-manifest.py
+
+      - name: site hygiene — config.env and real snapshots must not be tracked
+        run: |
+          ! git ls-files | grep -qE "^config\.env$"
+          ! git ls-files | grep -qE "^filesystem/etc/fstab$"
+          ! git ls-files | grep -qE "radmin-identity\.txt$"
+          ! git ls-files | grep -qE "captured-(manifest|system-state)\.txt$"
+          echo "no site-specific files tracked ✓"
+
+      - name: wiki lint — index links resolve
+        run: |
+          python3 - << 'PY'
+          import os, re
+          idx = open(".llm-wiki/index.md").read()
+          missing = [m for m in re.findall(r"\[\[([a-zA-Z0-9_-]+)\]\]", idx)
+                     if not os.path.isfile(f".llm-wiki/pages/{m}.md")]
+          print("missing wiki pages:", missing or "none")
+          assert not missing
+          PY

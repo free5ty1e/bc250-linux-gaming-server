@@ -1,0 +1,8 @@
+{
+  "name": "bc250-server-kit",
+  "image": "fedora:45",
+  "postCreateCommand": "dnf install -y git shellcheck python3 p7zip p7zip-plugins curl && bash -n backup-bc250.sh && echo 'bc250 devcontainer ready (Fedora 45 + lint toolchain)'",
+  "customizations": {
+    "vscode": { "extensions": ["timonwong.shellcheck", "eamodio.gitlens"] }
+  }
+}
