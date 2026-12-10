@@ -195,10 +195,18 @@ PY
         continue
     fi
 
+    # skip if a complete archive for this slug already exists (idempotent re-runs)
+    if ls "$ARCH/${slug}_"*.7z.001 >/dev/null 2>&1; then
+        log "archive already exists: $ARCH/${slug}_*.7z.001 — skipping (delete it to force a re-archive)"
+        continue
+    fi
     log "packing 7z (-mx=$MX store-mode, volumes ${VOL}G) — reading $STAGE, writing $ARCH"
-    ( cd "$STAGE" && 7z a -t7z -mx="$MX" -v"${VOL}g" -y "$ARCH/${slug}_$(date +%Y%m%d).7z" "$slug" )
+    # write to a .tmp name, rename only on success (interrupted runs leave no
+    # half-named archive, so skip-if-exists stays trustworthy)
+    ( cd "$STAGE" && 7z a -t7z -mx="$MX" -v"${VOL}g" -y "$ARCH/${slug}_$(date +%Y%m%d).tmp.7z" "$slug" )
     rc=$?
     if (( rc == 0 )); then
+        for v in "$ARCH/${slug}_"*.tmp.7z*; do mv "$v" "${v/.tmp.7z/.7z}"; done
         log "archive done: $ARCH/${slug}_$(date +%Y%m%d).7z.001 (+volumes)"
         ls -lh "$ARCH/${slug}_"* | tail -3
         if (( CLEAN_STAGE )); then
