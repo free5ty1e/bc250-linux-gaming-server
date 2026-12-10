@@ -38,13 +38,5 @@ jobs:
           ! git ls-files | grep -qE "captured-(manifest|system-state)\.txt$"
           echo "no site-specific files tracked ✓"
 
-      - name: wiki lint — index links resolve
-        run: |
-          python3 - << 'PY'
-          import os, re
-          idx = open(".llm-wiki/index.md").read()
-          missing = [m for m in re.findall(r"\[\[([a-zA-Z0-9_-]+)\]\]", idx)
-                     if not os.path.isfile(f".llm-wiki/pages/{m}.md")]
-          print("missing wiki pages:", missing or "none")
-          assert not missing
-          PY
+      - name: wiki lint — links resolve
+        run: python3 .github/scripts/lint-wiki.py

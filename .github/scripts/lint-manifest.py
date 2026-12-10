@@ -4,8 +4,8 @@ import sys, os, re
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 errors, warnings = [], []
 seen = set()
-gitignored = {"/etc/fstab", "/home/c/.local/share/radmin-vpn-linux/radmin-identity.txt",
-              "/home/c/.local/share/radmin-vpn-linux/wineprefix/radmin_mac"}
+gitignored = {"/etc/fstab", "/home/c/.local/share/radmin-vpn-linux/radmin-identity.txt"}
+# note: radmin_mac is intentionally TRACKED (stable hardware anchor, not personal)
 for ln, line in enumerate(open(os.path.join(root, "manifest.txt")), 1):
     line = line.rstrip("\n")
     if not line.strip() or line.lstrip().startswith("#"):
