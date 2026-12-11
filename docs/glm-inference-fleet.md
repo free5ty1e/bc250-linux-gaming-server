@@ -207,35 +207,41 @@ launchctl load ~/Library/LaunchAgents/com.glm.llamaserver.plist
 
 ---
 
-# PART 2 — BC-250: on-demand GLM fallback (dormant until requested)
+# PART 2 — BC-250: on-demand GLM fallback (1 TB SSD era, dormant until requested)
 
-## The honest physics
+**Assumes the 1 TB NVMe is installed** (post restore-and-expand, ~700 GB free) —
+the GLM quant lives on **local NVMe**, not the NAS. Local NVMe mmap at
+~2-4 GB/s changes the physics vs the old NAS-streaming plan:
 
-The BC-250 cannot *fast*-run GLM-5.3-Flash (18B active needs ~6-10 GB of weight
-reads per token):
-- **IQ2_XXS from the NAS** (100 GB, mmap over CIFS ~0.1-0.16 GB/s reads):
-  **~40-60 s/token** — for a single question while the Macs sleep, not chat.
-- **GLM-4.5-Air Q4_K_M from local NVMe** (69 GB, ~1.5 GB/s mmap):
-  **~4-6 s/token** — the fastest GLM-family option on this box (4.5-family —
-  included as the practical fallback despite the 5.3-only preference).
+| Quant on local NVMe | Read/token | Est. speed | Quality |
+|---|---|---|---|
+| **GLM-5.3-Flash IQ2_XXS** (100 GB) | ~5.9 GB | **~0.3-0.7 t/s** | reduced |
+| GLM-5.3-Flash Q4_K_XL (192 GB) | ~10.8 GB | **~0.15-0.3 t/s** | best |
+| GLM-4.5-Air Q4_K_M (69 GB, reference) | ~6.4 GB | ~0.2-0.3 t/s | older family |
 
-The good news: llama.cpp **mmaps** — an idle server costs ~100-300 MB RAM and
-zero CPU. Combined with **systemd socket activation**, the service only starts
-when a request arrives, so the box idles exactly as it does today.
+Not chat-speed — but a genuine 320B-class answer in ~2-5 minutes while the
+Macs sleep. The good news: llama.cpp **mmaps** — an idle server costs
+~100-300 MB RAM and zero CPU, and **systemd socket activation** starts it only
+when a request arrives.
 
-## Step 1 — Download the on-demand quant to the NAS (one-time)
+## Step 1 — Put the quant on the local NVMe (one-time)
 
-**Commands** (resumable; ~100 GB to the NAS):
+**Commands** (choose ONE quant; download straight to local disk):
 ```sh
-cd ~/Documents/code/bc250ChrisDevServer
-./backup-hf-model.sh unsloth/GLM-5.3-Flash-GGUF --include '^UD-IQ2_XXS/' --no-archive
+mkdir -p ~/models/glm && cd ~/models/glm
+# IQ2_XXS (100 GB — recommended for the BC-250: fastest of the usable pair):
+curl -sfL "https://huggingface.co/api/models/unsloth/GLM-5.3-Flash-GGUF/tree/main/UD-IQ2_XXS" \
+  | python3 -c 'import json,sys;[print(f["path"]) for f in json.load(sys.stdin)]'
+curl -fL -C - -o UD-IQ2_XXS-00002-of-00004.gguf \
+  "https://huggingface.co/unsloth/GLM-5.3-Flash-GGUF/resolve/main/UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00002-of-00004.gguf"
+# (repeat per shard; or huggingface-cli download --include "UD-IQ2_XXS/*")
 ```
 
-**Expected:** `UD-IQ2_XXS/` (4 shards, ~100 GB) lands under
-`$HF_ARCHIVE_DIR/files/unsloth__GLM-5.3-Flash-GGUF/`.
+**Expected:** ~100 GB on the local NVMe in 15-45 min (direct from HF is faster
+than via the NAS).
 
-**Troubleshooting:** NAS read-only → remount command in the error message;
-slow → the NAS was ~28 MB/s writing earlier — 100 GB ≈ 1 h.
+**Troubleshooting:** disk space → `df -h ~` (the 1 TB drive should have
+~700 GB free post-expansion); resume with `-C -`.
 
 ## Step 2 — Socket-activated llama-server (dormant until a request)
 
@@ -252,13 +258,12 @@ WantedBy=default.target
 EOF
 cat > ~/.config/systemd/user/glm-fallback.service << 'EOF'
 [Unit]
-Description=GLM-5.3-Flash IQ2_XXS from NAS (on-demand fallback)
+Description=GLM-5.3-Flash IQ2_XXS on local NVMe (on-demand fallback)
 After=network-online.target
 [Service]
 ExecStart=%h/llama.cpp/build-vulkan/bin/llama-server \
-  -m "/mnt/primedatapool/FileSrvData/Ai/hf-archive/files/unsloth__GLM-5.3-Flash-GGUF/UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00001-of-00004.gguf" \
+  -m "%h/models/glm/UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00002-of-00004.gguf" \
   --host 127.0.0.1 --port 8081 -c 8192 --jinja --threads 12
-ExecStopPost=-/usr/bin/sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true'
 RuntimeMaxSec=3600
 [Install]
 WantedBy=default.target
@@ -270,20 +275,19 @@ systemctl --user status glm-fallback.socket   # "listening"
 
 **Expected:**
 - Socket listening on 127.0.0.1:8081; **no llama-server process until the first
-  HTTP connection** (`pgrep llama-server` empty).
-- First request: systemd starts the service; model mmaps from the NAS; first
-  tokens take minutes; then ~40-60 s/token (EST).
-- `RuntimeMaxSec=3600` bounds a forgotten server to 1 h (systemd stops it;
-  the socket re-activates on the next request). Page cache is dropped on stop.
+  HTTP connection** (`pgrep llama-server` empty) — zero idle cost.
+- First request: systemd starts the service; model mmaps from local NVMe;
+  first tokens take ~1-2 min (page-cache warmup); then **~1.5-3 s/token**
+  (EST for IQ2_XXS local).
+- `RuntimeMaxSec=3600` bounds a forgotten server to 1 h; the socket
+  re-activates on the next request.
 
 **Troubleshooting:**
-- "Host is down" mid-session → NAS dropped (happened before); the client
-  request fails — retry; the file stays mmap'd.
-- 40-60 s/token feels broken → it is not: that IS the physics of 6 GB/token
-  over gigabit. Use it for one-shot questions; use the Mac for conversation.
-- Want Air (faster) instead → point `-m` at
-  `~/models/GLM-4.5-Air-Q4_K_M/Q4_K_M/GLM-4.5-Air-Q4_K_M-00001-of-00002.gguf`
-  (local NVMe, ~4-6 s/token).
+- Model load error → shard path wrong; the `-m` must point at the FIRST shard.
+- Slower than expected → check the model is on the NVMe (`df`/`ls` the path),
+  not the NAS mount.
+- Want better quality and more patience → point `-m` at a Q4_K_XL local copy
+  (~0.15-0.3 t/s).
 
 ## Step 3 — Client usage + failover pattern
 
@@ -292,16 +296,19 @@ systemctl --user status glm-fallback.socket   # "listening"
 # Mac server (fast) with automatic fallback to the BC-250 (slow):
 KEY=<your-key>
 curl -s --max-time 10 http://<m2max-ip>:8080/v1/chat/completions -H "Authorization: Bearer $KEY" ... \
-  || curl -s http://<bc250-ip>:8081/v1/chat/completions ...
+  || curl -s --max-time 600 http://<bc250-ip>:8081/v1/chat/completions ...
 ```
 
 **Expected:** Mac answers in seconds when awake; when asleep, the BC-250 wakes
-its socket-activated server and answers in ~1-2 min per sentence.
+its socket-activated server and produces a sentence in ~2-5 minutes.
 
-**Troubleshooting:** the BC-250 fallback is 40-60 s/TOKEN — set client
-timeouts generously (5-10 min) or use it only for short prompts.
+**Troubleshooting:** generous client timeouts (5-10 min) are REQUIRED for the
+BC-250 fallback; treat it as "one good paragraph per coffee break".
 
----
+## Plan-B (no 1 TB SSD yet): NAS-resident variant
+Point `-m` at the NAS copy of the quant instead (download it to
+`$HF_ARCHIVE_DIR/files/` first): physics over gigabit = ~40-60 s/token. It
+works, but the local-NVMe variant above is ~50-100× faster.
 
 # PART 3 — Quick reference: which path when
 
