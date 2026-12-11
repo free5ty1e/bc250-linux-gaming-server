@@ -29,6 +29,14 @@ tags: [glm, models, moe, preservation, inference]
 | BC-250 (local NVMe mmap, CPU) | NVMe random-ish | 0.3-1 (experiment) |
 | RPi 5 | — | no |
 
+## Serving tier context (datacenter vs local)
+GLM-5.3-Flash is served on NVIDIA's hosted API (integrate.api.nvidia.com) in
+FP8 on H100/H200-class hardware: est. 40-80 t/s per stream (batched). Local
+M-series Macs: 0.7-4 t/s depending on quant. The 20-60× gap = memory bandwidth
++ FP8 + batching. What closes it for real: Mac Studio M3 Ultra 512 GB
+(819 GB/s, full 320B FP8 resident → est. 30-50 t/s realistic). Agent sessions
+narrow the *perceived* gap because tool calls dominate wall-clock.
+
 ## Scope decision + Mac reality (2026-12-11)
 Owner scope: **GLM-5.3 variants and later only** (4.5-Air kept as reference).
 GLM-5.4 status: no official release (seed repos + a 5B community model) — watch item.
