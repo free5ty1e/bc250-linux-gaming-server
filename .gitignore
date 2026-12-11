@@ -11,3 +11,6 @@ filesystem/etc/fstab
 # local noise
 *.log
 *.swp
+
+# site-specific hardware inventory (local only)
+localdocs/
