@@ -341,15 +341,23 @@ of power, noise, and (small) speed.
 
 ## The builds (all headless `llama-server`, target = GLM-5.3-Flash)
 
-| Build | RAM / bandwidth | Model fit | Est. Flash Q4_K_XL | Est. cost | Power/noise |
-|---|---|---|---|---|---|
-| **Mac Studio M3 Ultra 512 GB** | 512 GB / 819 GB/s | Q4 (192 GB) resident; even Q8 (~340 GB) fits | **~20-35 t/s** | ~$9.5-11 k | ~200 W, near-silent |
-| **EPYC Turin 12-channel** (12×64 GB DDR5-6400 RDIMM = 768 GB) | 768 GB / ~500-550 GB/s effective | Q4 resident; **Q8 (340 GB) and even full FP8 (~340 GB) resident → true datacenter parity** | **~15-25 t/s** | ~$8-10 k | 400-500 W, loud |
-| **Threadripper PRO 8-channel** (8×48 GB = 384 GB) | 384 GB / ~270-290 GB/s | Q4 resident | ~8-14 t/s | ~$5.5-7 k | 350-450 W |
-| **Used EPYC Milan + DDR4** (8×64 GB DDR4-3200 = 512 GB) | 512 GB / ~180-205 GB/s | Q4 resident | ~8-12 t/s | **~$3.5-5 k** (used server pull) | 300-400 W, loud |
-| **4× used RTX 3090** (96 GB VRAM) | ~936 GB/s VRAM aggregate | IQ2_XXS resident-ish; Q4 partial offload | IQ2: ~10-20; Q4: ~5-8 | ~$4.5-6 k used | ~1.2-1.5 kW, VERY loud |
-| *(reference)* Mac Studio M3 Ultra 96 GB | 96 GB / 819 GB/s | **IQ2_XXS ~96% resident** | IQ2: ~20-40; Q4 mmap: ~1-2 | ~$4.7-5.5 k | ~200 W, quiet |
-| *(reference)* M2 Max (owned) | 64 GB / 400 GB/s | mmap | 0.7-1.5 | $0 | 15-60 W, silent |
+| Build | RAM / bandwidth | Model fit | Est. Flash Q4_K_XL | Est. cost | Power | Noise dB(A), idle→full (est) |
+|---|---|---|---|---|---|---|
+| **Mac Studio M3 Ultra 512 GB** | 512 GB / 819 GB/s | Q4 (192 GB) resident; even Q8 (~340 GB) fits | **~20-35 t/s** | ~$9.5-11 k | ~200 W | **10 → 30** (near-silent even at full tilt) |
+| **EPYC Turin 12-channel** (12×64 GB DDR5-6400 RDIMM = 768 GB) | 768 GB / ~500-550 GB/s effective | Q4 resident; **Q8 (340 GB) and even full FP8 (~340 GB) resident → true datacenter parity** | **~15-25 t/s** | ~$8-10 k | 400-500 W | **30 → 52** (tower + Noctua) / 45 → 65 (2U server chassis) |
+| **Threadripper PRO 8-channel** (8×48 GB = 384 GB) | 384 GB / ~270-290 GB/s | Q4 resident | ~8-14 t/s | ~$5.5-7 k | 350-450 W | **30 → 50** |
+| **Used EPYC Milan + DDR4** (8×64 GB DDR4-3200 = 512 GB) | 512 GB / ~180-205 GB/s | Q4 resident | ~8-12 t/s | **~$3.5-5 k** (used server pull) | 300-400 W | **30 → 52** |
+| **4× used RTX 3090** (96 GB VRAM) | ~936 GB/s VRAM aggregate | IQ2_XXS resident-ish; Q4 partial offload | IQ2: ~10-20; Q4: ~5-8 | ~$4.5-6 k used | ~1.2-1.5 kW | **36 → 58-62** (blower coolers stacked) |
+| *(reference)* Mac Studio M3 Ultra 96 GB | 96 GB / 819 GB/s | **IQ2_XXS ~96% resident** | IQ2: ~20-40; Q4 mmap: ~1-2 | ~$4.7-5.5 k | ~200 W | **10 → 30** |
+| *(reference)* M2 Max (owned) | 64 GB / 400 GB/s | mmap | 0.7-1.5 | $0 | 15-60 W | **10 → 45** (fans only under sustained load) |
+| *(reference)* BC-250 (owned, for scale) | 16 GB + NAS | — | — | $0 | ~80 W idle | **~30 → 50** (devkit cooling) |
+
+dB(A) anchors: ~30 = whisper · ~40 = quiet library · ~50 = loud conversation ·
+~60 = server room / busy café · 130 = actual jet at 30 m (the 4×3090 build tops
+out at "server room", not literally a jet — the joke is recalibrated 🛩️). All
+noise values are estimates from typical measured ranges for comparable cooling
+(Noctua spec sheets, Mac Studio reviews, blower-GPU reviews); exact figures
+depend on case, fan curve, and your ears.
 
 ## How they compare on the actual goal
 

@@ -204,7 +204,7 @@ then move it to the living room for the Linux stack.
    the hostile zone (sunlight, lamps, TV backlight, remote IR bursts). Dim
    ambient light, camera on a stand/TV-top facing the seat, and expect to
    re-run the tracking-camera view check per placement.
-4. **Thermal/noise**: the box idles ~80 W and its fans spin up under VR load —
+4. **Thermal/noise**: the box idles ~80 W and its fans spin up under VR load — est. **~30-38 dB(A) idle → 45-55 dB(A) under sustained VR load** (devkit cooling; audible near a quiet TV, masked by game audio) —
    ventilation space around it, away from the couch fabric. Tctl should stay
    <85 °C sustained ([[gpu-compute]] guardrails apply — VR is supervised by
    definition).
