@@ -19,6 +19,7 @@ LOGIN_USER="${LOGIN_USER:-c}"
 # Site-specific (gitignored) files, in repo-relative paths
 FILES=(
     "config.env"
+    "inventory-hardware.md"
     "backup-warnings.txt"
     "filesystem/captured-manifest.txt"
     "filesystem/captured-system-state.txt"

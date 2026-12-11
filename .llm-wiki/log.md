@@ -42,3 +42,12 @@ Prior art: Revive (1.x->OpenVR, Windows), XRizer (OpenVR->OpenXR). Toolchain:
 REA (morluto/rea, 495k stars) for binary analysis — setup needs owner approval
 ( modifies agent config; manual MCP registration possible for Pi). Recon started
 (Aaaaculus zip downloading); corpus = archived demos. Phases 0-8 defined.
+## [2026-12-11] milestone | GLM preservation complete + fleet inventory
+GLM-5.3 (15 vols, 704 GB) and GLM-5.3-Flash (7 vols, 306 GB) BF16 archived on
+the NAS; repo-config snapshots current. Fleet inventory (owner's 5 AI-capable
+machines) captured in inventory-hardware.md (LOCAL ONLY, gitignored, included
+in backup-repo-config.sh). Recommendation: GLM-5.3-Flash Q4 / GLM-4.5-Air on the
+M1/M2 Max Macs (400 GB/s unified memory = the only fast path for 18B-active
+MoE), llama-server on the M2 Max serving the fleet; BC-250 = always-on server +
+experiments. A new page (fleet.md candidate) should be promoted into the wiki
+once the first Mac inference run is measured — estimates so far.
