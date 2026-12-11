@@ -57,10 +57,10 @@ NOPASSWD-allowed for tuning.)*
 ## 3. Title compatibility
 
 ### 3.1 Confirmed wants
-| Title | Stack | Est. FPS @1080p75: old rig → BC-250 | Notes |
+| Title | Stack | Est. FPS @1080p75 (EST): old 580 rig / BC-250 / iMac-Win / Macs | Notes |
 |---|---|---|---|
-| **Elite Dangerous** (Steam) | E | 45-75 → **60-75 low / 45-60 medium** (EST) | [ProtonDB gold](https://www.protondb.com/app/359320); VR toggled in-game (Graphics → HMD). GPU now ~4× faster; the single-thread deficit + Proton are the limiters |
-| **Minecraft Java VR ([Vivecraft](https://www.vivecraft.org/))** | A (+Java) | n/a → **75+ solid** (EST) | needs a **Java edition** license (Bedrock ≠ Java). Trivial GPU load; the friendliest first VR session. Works with any SteamVR HMD |
+| **Elite Dangerous** (Steam) | E | 45-75 / **60-75 low · 45-60 med** / 45-75 / **n-a** (no macOS Elite) | [ProtonDB gold](https://www.protondb.com/app/359320); VR toggled in-game (Graphics → HMD). BC-250 limiter = single-thread + Proton; iMac-Win limiter = SteamVR-OpenHMD Windows build |
+| **Minecraft Java VR ([Vivecraft](https://www.vivecraft.org/))** | A (+Java) | n/a → **75+** / 75 / **60-75 (experimental macOS SteamVR)** | needs a **Java edition** license (Bedrock ≠ Java). Trivial GPU load; the friendliest first VR session. Works with any SteamVR HMD |
 
 ### 3.2 DK2-era "dumb fun" demos (archived — preservation table)
 All Windows builds. **API** column decides Linux viability: `LibOVR` = dead end
@@ -97,13 +97,16 @@ this repo) and treat links as ephemeral.
 
 ### 3.4 SteamVR-native candidates worth a look (OpenVR ⇒ stack A+E)
 
-| Title | Est. FPS @1080p75: old rig → BC-250 (EST) | Note |
+| Title | Est. FPS @1080p75 (EST): old 580 / BC-250 / iMac-Win / Macs | Note |
 |---|---|---|
-| Dreadhalls (Steam) | 45-60 → 60-75 | horror; light scenes |
-| Windlands | 45-60 → 60-75 | swinging traversal; lighter than it looks |
-| Crystal Rift | 45-75 → 75 | grid dungeon crawler; light |
-| Titans of Space 2.0 | 30-45 → 45-75 | solar system tour; medium |
-| Radial-G | 30-45 → 45-60 | fast racer; heaviest of the five |
+| Dreadhalls (Steam) | 45-60 / 60-75 / 45-75 / 60-75 | horror; light scenes |
+| Windlands | 45-60 / 60-75 / 45-75 / 60-75 | swinging traversal; lighter than it looks |
+| Crystal Rift | 45-75 / 75 / 45-75 / 60-75 | grid dungeon crawler; light |
+| Titans of Space 2.0 | 30-45 / 45-75 / 30-60 / 45-75 | solar system tour; medium |
+| Radial-G | 30-45 / 45-60 / 30-60 / 45-60 | fast racer; heaviest of the five |
+
+(Macs column assumes the experimental macOS SteamVR + OpenHMD driver path —
+viable for these lighter OpenVR titles, and Vivecraft is the flagship use.)
 
 All early-OpenVR titles; Proton + SteamVR-Linux + DK2 is the experiment. Check
 each title's Steam page for "SteamVR" support before buying.
@@ -157,6 +160,25 @@ rig**: capture per-demo reference behavior (launch logs, frame pacing, error
 dialogs, tracking quirks) that the BC-250 Linux shim must match. The DK2 can
 live connected to whichever machine is under test (camera + control box are
 USB; the panel is HDMI).
+
+## 7a. DK2 hostability across the fleet (per-machine, EST)
+
+Which machines can host the DK2 at all, and how well:
+
+| Host | DK2 display | DK2 tracking | VR runtime | Elite VR | DK2-era demos | Est. FPS (Elite, low) |
+|---|---|---|---|---|---|---|
+| **BC-250** (Linux) | DP-2 → DP-HDMI adapter ✓ | OpenHMD (native Linux) ✓ | SteamVR-Linux + SteamVR-OpenHMD | Proton (OpenVR) — phase 4+ | via **dk2-revive** shim (the project) | **45-75** (EST) |
+| **iMac20,1 Windows 10 LTSC** | Radeon Pro → DP-HDMI ✓ | OpenHMD (Windows build needed) or archived Oculus runtime | SteamVR-Windows + SteamVR-OpenHMD (Windows build = research) OR archived LibOVR runtime for demos | SteamVR path: **45-75** (5300 ≈ 2.6× GTX 580); archived-runtime path: reference behavior | **native** (real LibOVR runtime) — the reference rig | **45-75 low-med** (EST) |
+| **iMac20,1 macOS** | HDMI-out ✓ 1080p75 | OpenHMD is native macOS ✓ | SteamVR-macOS (legacy) + macOS OpenHMD driver build = experimental | **impossible** (no macOS Elite) | no (no macOS LibOVR) | n/a (Elite); Vivecraft 60-75 (EST, experimental) |
+| **M1/M2 Max macOS** | HDMI 2.0 ✓ 1080p75 | OpenHMD native macOS ✓ | SteamVR-macOS (legacy) + driver build = experimental | **impossible** (no macOS Elite, no Proton on macOS) | no | n/a (Elite); Vivecraft 60-75 (EST, experimental) |
+| RPi 5 | — | no OpenHMD ARM DK2 support | — | — | — | no |
+
+**Takeaways:** (1) Elite VR has exactly two viable homes: the **BC-250** (the
+project) and the **iMac Windows rig** (2.6× the 580 — genuinely playable, not
+just reference). (2) The **Macs can host the DK2 for light titles** (Vivecraft!)
+— OpenHMD is native macOS and the HDMI path is native — but SteamVR-macOS is
+legacy and the driver needs a macOS build; Elite stays Windows/Proton-only.
+(3) The PS3/PS4 controllers both work for Elite via Steam Input (USB or BT).
 
 ## 8. Living-room deployment (the couch goal)
 
