@@ -146,7 +146,19 @@ powersave` if office heat matters more than boost.
 4. **GPU wedge** — supervised sessions only; full power cycle drill known ([[gpu-compute]]).
 5. **DK2 camera exposure/lighting** — IR LEDs need a dim room; same as 2014.
 
-## 7. References
+## 7. Reference platform: the iMac20,1 Windows 10 LTSC dual boot
+
+The iMac20,1 (i9-10910, Radeon Pro 4 GB, 64 GB RAM) dual-boots **Windows 10
+LTSC with full Boot Camp drivers**. That Windows install runs the **real Oculus
+PC SDK 0.4-0.8 runtime natively** — so the archived DK2 demos (Aaaaculus!,
+Tuscany, Dreadhalls RT8, …) can be exercised **as originally intended** on
+supported hardware. For the dk2-revive project this becomes the **reference
+rig**: capture per-demo reference behavior (launch logs, frame pacing, error
+dialogs, tracking quirks) that the BC-250 Linux shim must match. The DK2 can
+live connected to whichever machine is under test (camera + control box are
+USB; the panel is HDMI).
+
+## 8. References
 [OpenHMD](https://github.com/OpenHMD/OpenHMD) (unmaintained; DK2 driver) ·
 [SteamVR-OpenHMD](https://github.com/ChristophHaag/SteamVR-OpenHMD) ·
 [xr-hardware udev rules](https://gitlab.freedesktop.org/monado/utilities/xr-hardware) ·

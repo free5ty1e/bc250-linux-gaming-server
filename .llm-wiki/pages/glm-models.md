@@ -1,0 +1,35 @@
+---
+updated: 2026-12-11
+tags: [glm, models, moe, preservation, inference]
+---
+# The GLM model family (as it relates to this box)
+
+## Family snapshot (Dec 2026)
+| Model | Total params | Active (MoE) | Precision archived | Notes |
+|---|---|---|---|---|
+| GLM-5.3 | ~355-380B (0.76 TB BF16) | TBD (flagship; config not yet analyzed) | ✅ NAS (15 vols) | flagship; text; new architecture era |
+| **GLM-5.3-Flash** | **320B / 18B active** | natively multimodal (vision) | ✅ NAS (7 vols) | "Glm5Next" arch: linear attention + deepseek-sparse-attention + indexer; 300K context; `reasoning_effort` param; llama.cpp `glm5next` + MTP support |
+| **GLM-4.5-Air** | **106B / 12B active** | BF16 (text-only) | ✅ 69 GB Q4_K_M on local NVMe (`~/models/`) | the local-inference sweet spot of the family; hybrid thinking toggle; 128K context; MIT-licensed weights; strong agentic/coding benchmarks at release |
+
+## GLM-4.5-Air — why it matters here
+- **Not a distillation** in the classic sense: a smaller sibling MoE in the
+  GLM-4.5 family (same lineage, fewer experts), trained natively. 12B active
+  params make it ~3× cheaper per token than Flash's 18B while remaining a
+  frontier-adjacent model.
+- **Q4_K_M = 69 GB** — juuust over 64 GB unified RAM (the Macs), trivially
+  mmap-able; IQ4_XS (~58 GB) fits fully resident.
+- llama.cpp: `glm4_moe` architecture, mature; MTP/speculative support.
+
+## Estimated throughput @Q4 (6-7 GB/token read rate) — see inventory-hardware.md
+| Host | BW/path | Est. t/s |
+|---|---|---|
+| M2 Max (Metal, resident) | 400 GB/s | 20-35 |
+| M1 Max (Metal, resident) | 400 GB/s | 18-30 |
+| iMac (CPU+Metal hybrid; macOS or Win10 LTSC Vulkan) | ~45 GB/s | 4-10 |
+| BC-250 (local NVMe mmap, CPU) | NVMe random-ish | 0.3-1 (experiment) |
+| RPi 5 | — | no |
+
+## Fleet serving pattern
+`llama-server --host 0.0.0.0` on an M-series Mac → OpenAI-compatible API for the
+whole LAN (BC-250, iMac, RPi consume). BC-250 remains the always-on box: agent
+sessions + VR + servers; inference delegated to the Macs.
