@@ -167,6 +167,7 @@ Which machines can host the DK2 at all, and how well:
 
 | Host | DK2 display | DK2 tracking | VR runtime | Elite VR | DK2-era demos | Est. FPS (Elite, low) |
 |---|---|---|---|---|---|---|
+| **OLD RIG — i7-4790K + GTX 580 (Win7-era)** 📐 **REFERENCE** | HDMI native ✓ | native (original habitat) ✓ | **real LibOVR 0.4-0.8 runtime** — the demos' original home | historical baseline (user: "ran perfectly well"); **modern Elite = Win10+ only** (Steam dropped Win7 in 2024) | **native — the demos' original habitat** | historical: 60-75 low (user-reported "perfectly well") |
 | **BC-250** (Linux) | DP-2 → DP-HDMI adapter ✓ | OpenHMD (native Linux) ✓ | SteamVR-Linux + SteamVR-OpenHMD | Proton (OpenVR) — phase 4+ | via **dk2-revive** shim (the project) | **45-75** (EST) |
 | **iMac20,1 Windows 10 LTSC** | Radeon Pro → DP-HDMI ✓ | OpenHMD (Windows build needed) or archived Oculus runtime | SteamVR-Windows + SteamVR-OpenHMD (Windows build = research) OR archived LibOVR runtime for demos | SteamVR path: **45-75** (5300 ≈ 2.6× GTX 580); archived-runtime path: reference behavior | **native** (real LibOVR runtime) — the reference rig | **45-75 low-med** (EST) |
 | **iMac20,1 macOS** | HDMI-out ✓ 1080p75 | OpenHMD is native macOS ✓ | SteamVR-macOS (legacy) + macOS OpenHMD driver build = experimental | **impossible** (no macOS Elite) | no (no macOS LibOVR) | n/a (Elite); Vivecraft 60-75 (EST, experimental) |
