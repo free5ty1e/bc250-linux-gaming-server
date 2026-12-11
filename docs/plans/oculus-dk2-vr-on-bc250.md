@@ -222,3 +222,115 @@ then move it to the living room for the Linux stack.
 [ProtonDB Elite](https://www.protondb.com/app/359320) ·
 [Vivecraft](https://www.vivecraft.org/) ·
 SteamVR appid 250820 · archive.org identifiers listed per title above.
+
+
+---
+
+## Appendix A — iMac reference-rig setup (Windows 10 LTSC, step-by-step)
+
+Purpose: run the archived demos natively on real LibOVR hardware — validating
+the DK2 itself, capturing reference behavior, and (via a future SteamVR-OpenHMD
+Windows build) referencing OpenVR behavior too.
+
+### A1. Windows prep
+- Context: Win10 LTSC + Boot Camp drivers are installed and functional.
+- Commands: none — verify state:
+  - Device Manager → Display adapters → shows the Radeon Pro (not a basic
+    display adapter). If not: reinstall Boot Camp GPU drivers.
+  - `winver` → Windows 10 LTSC.
+- Expected: desktop on the internal display at native resolution.
+
+### A2. Get the DK2-era software (archived)
+- The **Oculus PC SDK runtime** (0.4.4 / 0.5 / 0.8 era) and the demo zips are
+  archived (archive.org items referenced in §5/§3.2). Exact runtime installer
+  links need a Phase-0-style hunt (search "Oculus Runtime" on archive.org) —
+  the demos are already linked.
+- Also useful: the old **Oculus Configuration Utility** (camera view, user
+  profile, IPD) ships inside the runtime installers.
+
+### A3. Connect the DK2
+1. Control box: power brick in, PC HDMI → box HDMI-in (via the DP→HDMI adapter
+   on the iMac side), PC USB 3 → box USB-in.
+2. Headset cable → control box. Camera → its own USB (point it at the seat).
+- **Expected:** Windows plays the USB connect chime; Display Settings shows a
+  SECOND display (the DK2, likely orientation-odd — normal); the camera's
+  status LED lights when the runtime service runs.
+- **Troubleshooting:** no second display → try the adapter on the other DP
+  port / check 1080p75 in Advanced display settings; USB dropouts → rear ports
+  (direct chipset), avoid hubs.
+
+### A4. Install the runtime + demos
+- Run the archived runtime installer (0.4.x/0.5/0.8 per the demo's needs — the
+  Tuscany 0.4.3.1 package pairs with runtime 0.4.3+; Dreadhalls RT8 pairs with
+  runtime 0.8).
+- **Expected:** `C:\Program Files (x86)\Oculus\` + a running "Oculus VR
+  Service"; the Configuration Utility opens and shows the camera view with the
+  headset's IR LEDs as bright dots.
+- **Troubleshooting:** installer refuses on LTSC → runtime installers are
+  known to work on LTSC; if a service fails, check `services.msc` for
+  "Oculus VR Service".
+
+### A5. Launch a demo (Tuscany first)
+- Run `Win_OculusUnityDemoScene_DirectToRift.exe` (direct mode) —
+  **Expected:** the villa renders in the headset, head-look works, 75 Hz.
+- Then the extended-mode exe (`Win_OculusUnityDemoScene.exe`) —
+  **Expected:** distorted twin-view on the DK2 display; drag it to the DK2 and
+  fullscreen.
+- **Troubleshooting:** "Oculus service not running" → start the service;
+  display not detected → Direct mode requires the runtime to see the DK2 —
+  try extended first; orientation sideways → normal for DK2 panel, the app
+  handles rotation.
+
+### A6. Capture reference data (for dk2-revive)
+- Screen-record the DK2 mirror output per demo + note framerates (Task Manager
+  GPU tab or CapFrameX), and the exact runtime version used.
+- This is the fidelity baseline the BC-250 shim must match (dk2-revive repo).
+
+## Appendix B — BC-250 setup (step-by-step, via the vr/ scripts)
+
+### B1. Phase 0 — prereqs audit
+- `./vr/00-check-prereqs.sh`
+- **Expected:** PASS lines for meson/ninja/cmake/gcc/libusb/7z/steam; FAILs list
+  exactly what Phase 1 installs.
+- **Troubleshooting:** run from the repo root; PATH quirks → use bash.
+
+### B2. Phase 1 — deps
+- `./vr/10-install-deps.sh` (sudo)
+- **Expected:** meson, libusb1-devel, hidapi, JDK installed.
+- **Troubleshooting:** dnf conflicts → note the package; continue — only meson
+  + libusb are build-critical.
+
+### B3. Phase 2 — build OpenHMD
+- `./vr/20-build-openhmd.sh`
+- **Expected:** `~/vr-src/OpenHMD/build/src/openhmd_simple_example` exists.
+- **Troubleshooting:** meson not found → Phase 1; clone failures → network.
+
+### B4. Phase 3 — udev rules
+- `sudo ./vr/30-udev-rules.sh`
+- **Expected:** 60-xr-hardware.rules installed + reloaded.
+
+### B5. Phase 4 — TRACKING SANITY (the DK2 moment)
+- Plug the control box (power + USB) and camera; headset on.
+- `./vr/40-test-openhmd.sh`
+- **Expected:** ~40 lines of live orientation values; numbers CHANGE as the
+  headset moves; position values change as you lean in the camera's view.
+- **Troubleshooting:** "no device" → replug USB, check `lsusb` for the Oculus
+  vendor ID, udev rules applied (unplug/replug after 30-udev-rules);
+  segfault → GPU/driver unrelated (this test is USB+CPU only).
+
+### B6. Phase 5 — SteamVR + driver
+- `./vr/60-install-steamvr.sh` then `./vr/50-install-steamvr-driver.sh`
+- **Expected:** SteamVR installed (steamcmd, anonymous); driver registered
+  (register.sh backs up your vrsettings). Launch SteamVR: the DK2 shows as an
+  HMD; room view renders on the desktop.
+- **Troubleshooting:** SteamVR "HMD not found" → driver registration, then
+  `~/.steam/steam/logs/vrserver.txt`; compositor errors → RADV + SteamVR is
+  the least-tested link (document and report upstream).
+
+### B7. Phase 6 — first VR game
+- Vivecraft (needs Java license) or a light OpenVR title via Proton.
+- `./vr/70-launch-vr-game.sh vivecraft | elite`
+- **Expected:** in-headset rendering; Elite at 60-75 low (EST).
+
+### B8. Living-room move
+- See §8 (dual-DP, active USB extensions, camera IR environment, smart plug).
