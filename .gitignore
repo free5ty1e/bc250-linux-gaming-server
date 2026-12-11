@@ -13,4 +13,4 @@ filesystem/etc/fstab
 *.swp
 
 # site-specific hardware inventory (local only)
-inventory-hardware.md
+localdocs/

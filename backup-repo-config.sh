@@ -19,7 +19,7 @@ LOGIN_USER="${LOGIN_USER:-c}"
 # Site-specific (gitignored) files, in repo-relative paths
 FILES=(
     "config.env"
-    "inventory-hardware.md"
+    "localdocs"
     "backup-warnings.txt"
     "filesystem/captured-manifest.txt"
     "filesystem/captured-system-state.txt"
@@ -47,6 +47,16 @@ if [[ "${1:-}" == "--verify" ]]; then
             log "  DIFF/MISSING $f"; fail=1
         fi
     done
+    # directory entries (e.g. localdocs/) — compare recursively
+    for f in "${FILES[@]}"; do
+        [[ -f "$f" || -d "$REPO/$f" ]] || continue
+        [[ -d "$REPO/$f" ]] || continue
+        if diff -r -q "$REPO/$f" "$TMP/$f" >/dev/null 2>&1; then
+            log "  OK   $f/ (dir)"
+        else
+            log "  DIFF $f/"; fail=1
+        fi
+    done
     rm -rf "$TMP"
     (( fail )) && die "verification FAILED"
     log "archive verified clean: $ARC"
@@ -56,13 +66,23 @@ fi
 # collect what exists
 PRESENT=()
 for f in "${FILES[@]}"; do
-    [[ -f "$REPO/$f" ]] && PRESENT+=("$f")
+    [[ -e "$REPO/$f" ]] && PRESENT+=("$f")
 done
 ((${#PRESENT[@]})) || die "no site files found to back up (nothing in the list exists)"
 
 mkdir -p "$DEST" 2>/dev/null || die "cannot create $DEST (check NAS mount / HF_ARCHIVE_DIR in config.env)"
 [[ -w "$DEST" ]] || die "$DEST not writable by $(id -un) — remount the NAS writable:
   sudo mount -o remount,uid=$(id -u),gid=$(id -g) ${NAS_MOUNT:-/mnt/primedatapool}"
+
+# nested localdocs git repo: auto-commit uncommitted changes (owner policy:
+# every localdocs change is committed with a message; history rides in archives)
+if [[ -d "$REPO/localdocs/.git" ]]; then
+    if [ -n "$(git -C "$REPO/localdocs" status --porcelain 2>/dev/null)" ]; then
+        log "[!] localdocs has UNCOMMITTED changes — committing with a checkpoint message"
+        git -C "$REPO/localdocs" add -A
+        git -C "$REPO/localdocs" commit -q -m "backup checkpoint: auto-commit before NAS archive $(date +%Y%m%d_%H%M%S)" || true
+    fi
+fi
 
 ARC="$DEST/$ARCHIVE_NAME"
 log "archiving ${#PRESENT[@]} files -> $ARC"
@@ -73,13 +93,18 @@ TMP="$(mktemp -d)"
 7z x -y -o"$TMP" "$ARC" >/dev/null || die "validation extraction failed"
 fail=0
 for f in "${PRESENT[@]}"; do
-    if cmp -s "$REPO/$f" "$TMP/$f"; then
+    if [[ -d "$REPO/$f" ]]; then
+        if diff -r -q "$REPO/$f" "$TMP/$f" >/dev/null 2>&1; then
+            log "  OK   $f (dir)"
+        else
+            log "  FAIL $f (dir)"; fail=1
+        fi
+    elif cmp -s "$REPO/$f" "$TMP/$f"; then
         log "  OK   $f"
     else
         log "  FAIL $f"; fail=1
     fi
 done
-rm -rf "$TMP"
 (( fail )) && die "VALIDATION FAILED — archive does not match sources"
 log "VALIDATED: $ARC ($(du -h "$ARC" | cut -f1))"
 log "restore: extract into the repo root on the target machine, e.g."
