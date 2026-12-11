@@ -29,6 +29,16 @@ tags: [glm, models, moe, preservation, inference]
 | BC-250 (local NVMe mmap, CPU) | NVMe random-ish | 0.3-1 (experiment) |
 | RPi 5 | — | no |
 
+## Scope decision + Mac reality (2026-12-11)
+Owner scope: **GLM-5.3 variants and later only** (4.5-Air kept as reference).
+GLM-5.4 status: no official release (seed repos + a 5B community model) — watch item.
+
+GLM-5.3-Flash on the 64 GB Macs (mmap streaming from SSD, 18B active):
+- Q4_K_XL (192 GB): ~0.7-1.5 t/s (EST) — better quality
+- IQ2_XXS (100 GB): ~2-4 t/s (EST) — faster, lower quality
+Both ESTIMATES; the cache-hit dynamics of MoE experts on 64 GB page cache are
+the variable — measure with llama.cpp on the M2 Max before drawing conclusions.
+
 ## Fleet serving pattern
 `llama-server --host 0.0.0.0` on an M-series Mac → OpenAI-compatible API for the
 whole LAN (BC-250, iMac, RPi consume). BC-250 remains the always-on box: agent
