@@ -51,3 +51,9 @@ M1/M2 Max Macs (400 GB/s unified memory = the only fast path for 18B-active
 MoE), llama-server on the M2 Max serving the fleet; BC-250 = always-on server +
 experiments. A new page (fleet.md candidate) should be promoted into the wiki
 once the first Mac inference run is measured — estimates so far.
+## [2026-12-11] ingest | living-room deployment design + iMac reference rig
+Endgame defined: BC-250 as the couch VR/console box (dual DP: TV mirror + DK2,
+active USB extensions, camera IR environment notes, 80 W + smart plug). Order
+decided: DK2 validated on the iMac Windows reference rig first (native Oculus
+runtime), then the living-room Linux stack. iMac dual-boot gains two roles:
+Vulkan inference path + DK2 reference rig (recorded in inventory + DK2 plan).

@@ -158,7 +158,40 @@ dialogs, tracking quirks) that the BC-250 Linux shim must match. The DK2 can
 live connected to whichever machine is under test (camera + control box are
 USB; the panel is HDMI).
 
-## 8. References
+## 8. Living-room deployment (the couch goal)
+
+Endgame: the BC-250 moves to the TV as the living-room VR/console box. Design
+notes, in dependency order:
+
+**Recommended order**: validate the DK2 on the iMac reference rig FIRST
+(§7 — proves headset health, cables, and tracking on supported hardware),
+then move it to the living room for the Linux stack.
+
+1. **Displays**: the iGPU has TWO DP outputs (card1-DP-1/DP-2, verified) —
+   TV on DP-1 (spectator mirror) and the DK2 on DP-2 via the DP→HDMI adapter.
+   SteamVR mirrors to the desktop automatically.
+2. **Cable budget**:
+   - DK2 chain: DP → DP-HDMI adapter → DK2 control box → headset. The control
+     box needs its own power + a USB 3 cable to the PC.
+   - USB 3 passive runs die past ~3-5 m — use **active USB 3 extensions** for
+     the control box and camera (or a USB 3 active cable per device).
+   - HDMI at 1080p75 over long runs: use a certified cable or an active HDMI
+     extender; test with `cat /sys/class/drm/*/modes` for the 75 Hz mode.
+3. **Camera environment**: the DK2 camera tracks IR LEDs — the living room is
+   the hostile zone (sunlight, lamps, TV backlight, remote IR bursts). Dim
+   ambient light, camera on a stand/TV-top facing the seat, and expect to
+   re-run the tracking-camera view check per placement.
+4. **Thermal/noise**: the box idles ~80 W and its fans spin up under VR load —
+   ventilation space around it, away from the couch fabric. Tctl should stay
+   <85 °C sustained ([[gpu-compute]] guardrails apply — VR is supervised by
+   definition).
+5. **Couch extras**: Moonlight (already installed) streams flat games from the
+   M-series Macs to the living-room display too — the BC-250 becomes the couch
+   hub for both local VR (DK2) and streamed games.
+6. **Power**: 80 W idle + display — a smart plug makes the whole stack
+   switchable from the couch ("VR mode").
+
+## 9. References
 [OpenHMD](https://github.com/OpenHMD/OpenHMD) (unmaintained; DK2 driver) ·
 [SteamVR-OpenHMD](https://github.com/ChristophHaag/SteamVR-OpenHMD) ·
 [xr-hardware udev rules](https://gitlab.freedesktop.org/monado/utilities/xr-hardware) ·
