@@ -323,3 +323,68 @@ works, but the local-NVMe variant above is ~50-100× faster.
 The NAS archive (`FileSrvData/Ai/hf-archive/`) holds both GLM-5.3 and
 GLM-5.3-Flash BF16 upstream + MANIFESTs — every quant above can be re-derived
 forever without Hugging Face (`convert_hf_to_gguf.py` + `llama-quantize`).
+
+
+---
+
+# APPENDIX — Headless desktop alternative: EPYC/Threadripper build vs Mac Studio
+
+*(No monitor/keyboard/mouse needed for any of these — all run headless
+`llama-server` on the LAN. Prices are Dec-2026 estimates without peripherals;
+community-typical performance numbers, verify before buying.)*
+
+The Mac Studio's superpower is **unified memory bandwidth** (819 GB/s) with the
+GPU on the same die. The x86 equivalent that plays the same game is a
+**server-class EPYC board with 8-12 DDR5 channels** — you buy bandwidth by
+populating memory channels, and you get far more capacity headroom, at the cost
+of power, noise, and (small) speed.
+
+## The builds (all headless `llama-server`, target = GLM-5.3-Flash)
+
+| Build | RAM / bandwidth | Model fit | Est. Flash Q4_K_XL | Est. cost | Power/noise |
+|---|---|---|---|---|---|
+| **Mac Studio M3 Ultra 512 GB** | 512 GB / 819 GB/s | Q4 (192 GB) resident; even Q8 (~340 GB) fits | **~20-35 t/s** | ~$9.5-11 k | ~200 W, near-silent |
+| **EPYC Turin 12-channel** (12×64 GB DDR5-6400 RDIMM = 768 GB) | 768 GB / ~500-550 GB/s effective | Q4 resident; **Q8 (340 GB) and even full FP8 (~340 GB) resident → true datacenter parity** | **~15-25 t/s** | ~$8-10 k | 400-500 W, loud |
+| **Threadripper PRO 8-channel** (8×48 GB = 384 GB) | 384 GB / ~270-290 GB/s | Q4 resident | ~8-14 t/s | ~$5.5-7 k | 350-450 W |
+| **Used EPYC Milan + DDR4** (8×64 GB DDR4-3200 = 512 GB) | 512 GB / ~180-205 GB/s | Q4 resident | ~8-12 t/s | **~$3.5-5 k** (used server pull) | 300-400 W, loud |
+| **4× used RTX 3090** (96 GB VRAM) | ~936 GB/s VRAM aggregate | IQ2_XXS resident-ish; Q4 partial offload | IQ2: ~10-20; Q4: ~5-8 | ~$4.5-6 k used | ~1.2-1.5 kW, VERY loud |
+| *(reference)* Mac Studio M3 Ultra 96 GB | 96 GB / 819 GB/s | **IQ2_XXS ~96% resident** | IQ2: ~20-40; Q4 mmap: ~1-2 | ~$4.7-5.5 k | ~200 W, quiet |
+| *(reference)* M2 Max (owned) | 64 GB / 400 GB/s | mmap | 0.7-1.5 | $0 | 15-60 W, silent |
+
+## How they compare on the actual goal
+
+**"Match the NVIDIA-hosted API" (~40-80 t/s at FP8 quality):**
+- Only the **EPYC Turin 768 GB** build genuinely gets there: it holds the **full
+  FP8 (≈ Q8, 340 GB) model resident at once** — same weights precision as the
+  datacenter serving stack, at 15-25 t/s. That is datacenter-*quality* at
+  roughly half datacenter-*speed* — and zero per-token cost, fully offline.
+- The **M3 Ultra 512 GB** reaches the same quality (Q4 resident) at similar or
+  better speed, silent, but maxes out at 512 GB (no FP8-resident option).
+
+**Ecosystem fit (this matters more than the spec sheet):**
+- The **EPYC build is headless Linux** — same pattern as the BC-250: a
+  `llama-server` systemd service on the LAN, upgradable RAM/CPU, standard
+  parts, and it can ALSO be the network file server / VM host. It is the
+  natural "fleet inference appliance."
+- The **Mac Studio** wins on silence, power (~200 W vs 450 W), size, resale
+  value, and doubles as the best daily workstation — but macOS-side tooling for
+  exotic models sometimes lags Linux.
+
+**Noise/power reality for the living room:** none of the x86 builds belong in
+a living room (the BC-250 at ~80 W idle is already the loud one); they belong
+in a closet with a dedicated circuit. The Mac Studio is the only one that can
+sit under the TV.
+
+## Budget tiers for GLM-5.3-Flash specifically
+
+| Budget | Best pick | Expected experience |
+|---|---|---|
+| $0 | M2 Max (owned) | 0.7-1.5 t/s Q4 — patient quality, or IQ2 for chat |
+| ~$4-5 k | used EPYC Milan 512 GB DDR4 | Q4 resident, 8-12 t/s — actually usable daily |
+| ~$5-6 k | 4× used RTX 3090 | IQ2 at 10-20 t/s (quality cliff, heat cliff) |
+| ~$5-8 k | M3 Ultra 96 GB | IQ2 resident at ~20-40 t/s (quality cliff) |
+| ~$8-10 k | EPYC Turin 768 GB | **Q8/FP8 resident, 15-25 t/s — datacenter parity** |
+| ~$9.5-11 k | M3 Ultra 512 GB | Q4 resident, 20-35 t/s — silent datacenter-adjacent |
+
+*(The used-Milan build is the community's favorite "poor man's frontier model
+server" — DDR4 RDIMM prices collapsed after the datacenter refresh cycles.)*
