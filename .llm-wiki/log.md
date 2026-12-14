@@ -57,3 +57,11 @@ active USB extensions, camera IR environment notes, 80 W + smart plug). Order
 decided: DK2 validated on the iMac Windows reference rig first (native Oculus
 runtime), then the living-room Linux stack. iMac dual-boot gains two roles:
 Vulkan inference path + DK2 reference rig (recorded in inventory + DK2 plan).
+## [2026-12-14] milestone | VR stack built without root; one sudo command remains
+OpenHMD (meson) and SteamVR-OpenHMD driver (cmake) both built no-root using the
+RPM-extraction + CPATH/LIBRARY_PATH + pkg-config libdir technique. DK2 verified
+on USB (lsusb 2833:2021 + 2833:0021). Blockers: udev rules (one sudo command,
+vr/README.md has the finish line) and SteamVR install (needs Steam GUI login —
+anonymous steamcmd rejected). Single-output display plan documented
+(bc250-single-output-dk2-display.md) + krfb-virtualmonitor armed (port 3390).
+Box rebooted 2026-12-13 19:38 (cause unknown — recovered cleanly).
