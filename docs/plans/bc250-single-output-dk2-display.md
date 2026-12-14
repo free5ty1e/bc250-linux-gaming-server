@@ -1,0 +1,152 @@
+# The single-video-output problem: DK2 + monitor on one DisplayPort
+
+**Status:** solved on paper — three workarounds, one already installed ·
+**Created:** 2026-12-11 · **Related:** [oculus-dk2-vr-on-bc250.md](oculus-dk2-vr-on-bc250.md)
+
+## The constraint (verified)
+
+The BC-250's Cyan Skillfish GPU exposes **two logical DP connectors**
+(`card1-DP-1` connected = your monitor, `card1-DP-2` disconnected) but the
+board wires **only one physical video output**. Whatever is plugged in IS the
+display: monitor *or* DK2, never both at once — unless you add hardware.
+
+**And: no, USB 3.x ports cannot output video natively.** USB 3 is data-only.
+(A DisplayLink USB→HDMI *adapter* can fake it — see Option 5.)
+
+## What needs video, and when (the phase table)
+
+| Phase | Needs the DK2 display? | Needs the monitor? | Action |
+|---|---|---|---|
+| 0-3 (prereqs, deps, build, udev) | no | keep as is | change nothing |
+| **4 (tracking sanity)** | **NO — USB only** | keep as is | `vr/40` is pure USB+CPU; the DK2 display cable is irrelevant. **Unpack and test tracking without touching your monitor.** |
+| 5 (SteamVR install) | no | keep | software only |
+| **6 (SteamVR + driver, first VR image)** | **YES** | optional (see options) | the DK2 panel becomes SteamVR's to drive |
+| dk2-revive extended-mode experiments | YES (as a real desktop display) | optional | see Option 4 below |
+| Living room | YES | TV optional (see options) | §10 revised below |
+
+## Option 1 (RECOMMENDED, $0 — already installed): krfb-virtualmonitor / RDP
+
+Plasma 6.8 (this box: 6.8.4) ships **`krfb-virtualmonitor`** — a virtual
+desktop monitor served over RDP. Your desktop continues to exist with **zero
+physical outputs**; you see and control it from your laptop via RDP.
+
+**Commands:**
+```sh
+# with the monitor disconnected and the DK2 on the DP output:
+systemctl --user start krdp            # if not already serving
+# OR a dedicated virtual monitor:
+krfb-virtualmonitor --resolution 1920x1080 --name "bc250-desktop" --password <pw> --port 3390 &
+```
+
+**Expected:** kwin keeps running with a virtual output; you RDP in from the
+laptop and have a full desktop; the DK2 is free for SteamVR to lease.
+
+**Why this works with SteamVR:** Plasma 6's **kwin supports DRM leasing** —
+when SteamVR starts, kwin leases the DK2's connector to SteamVR's compositor,
+which drives the panel directly (this is the mechanism Plasma added exactly
+for VR HMDs). The desktop survives on the virtual/RDP output.
+
+**Troubleshooting:** SteamVR says "display lost" → check kwin version ≥ 6.8
+(have 6.8.4) and that the DK2 shows as a connector (`ls /sys/class/drm/` —
+you should see a *connected* DP or HDMI connector once the control box is
+powered); RDP won't connect → krdp service state (`systemctl --user status
+krdp`); no keyboard in RDP → Plasma krdp settings (virtual monitor mode).
+
+## Option 2 — Direct mode via DRM lease (what Option 1 enables)
+
+Once SteamVR runs (Phase 6), the flow is: kwin owns the DP output → SteamVR
+requests a **DRM lease** of the HMD connector → SteamVR's compositor drives
+the DK2 panel directly (low-latency, no desktop compositing in the VR path) →
+kwin continues on the virtual/RDP output.
+
+**Expected:** the DK2 lights up with SteamVR's room view when SteamVR starts;
+the desktop mirror disappears from the panel (it's now VR-only); RDP desktop
+keeps working.
+
+**Troubleshooting:** SteamVR "compositor failed" → RADV + SteamVR is the
+least-tested link (document and report upstream — this is Phase 6's known
+risk); lease failures → check `journalctl --user -u kwin` for lease errors
+and try `--drm` direct rendering as an experiment.
+
+## Option 3 — hardware: DP 1.4 MST hub (monitor + DK2 simultaneously)
+
+A **DisplayPort 1.4 MST hub** (1× DP in → 2× HDMI/DP out, ~$30-60) creates two
+*independent* displays from the single port — not just mirroring.
+
+**Bandwidth math (this is where cheap hubs fail):**
+- DK2 panel: 1080p75 ≈ 3.5 Gbps
+- Monitor 4K60 ≈ 15.4 Gbps → **3.5 + 15.4 = 18.9 Gbps > 17.28 Gbps (DP 1.2/HBR2)** ✗
+- Monitor 1440p60 ≈ 7 Gbps → 3.5 + 7 = 10.5 ✓ (fits HBR2)
+- Both fit if the port + hub support **HBR3 (DP 1.4, 25.9 Gbps)** — the
+  BC-250's RDNA1 output supports HBR3; buy a **DP 1.4-certified MST hub**.
+
+**Expected:** monitor + DK2 both alive simultaneously; SteamVR leases the DK2
+from kwin; the desktop stays on the physical monitor.
+
+**Troubleshooting:** monitor drops to 30 Hz → the hub negotiated HBR2 only
+(buy a DP 1.4 hub); DK2 not detected through the hub → some hubs don't pass
+EDID/timing cleanly to weird sinks — the DK2 control box is a weird sink;
+try the DK2 on the hub's primary port. **Note:** DRM-lease of an MST-branch
+connector is the experimental corner — if SteamVR can't lease through the
+hub, fall back to Option 1 (krdp) with the hub removed.
+
+## Option 4 — the DK2 control box's HDMI pass-through (spectator mirror)
+
+The DK2 control box has an **HDMI pass-through output**: whatever the PC sends
+is mirrored out again to a monitor. So the chain becomes:
+
+```
+BC-250 DP → DP-HDMI adapter → control box HDMI-in
+                                    └→ control box HDMI-out → desk monitor
+```
+
+- **In extended-desktop mode** (dk2-revive experiments): the monitor shows the
+  (distorted, rotated) desktop exactly as the DK2 panel does — usable mirror.
+- **In direct mode (SteamVR):** the pass-through shows the raw panel image
+  (the distorted VR view) — a spectator mirror, not a desktop.
+- **Caveat:** this does NOT give you a normal desktop while the DK2 is the
+  display; pair it with Option 1 (krdp) for the desktop.
+
+## Option 5 — DisplayLink USB→HDMI adapter (desktop fallback)
+
+USB 3 can't do native video, but **DisplayLink adapters** (evdi driver +
+DisplayLink manager software, proprietary) render a compressed desktop over
+USB 3 — giving your monitor a real output while the DP serves the DK2.
+
+- Fine for: desktop use, RDP-free desk sessions, terminal windows.
+- Not for: anything fast (video/VR — it's a compressed software pipeline).
+- Fedora: `dnf install evdi displaylink` (the displaylink package may need the
+  RPM Fusion-adjacent repo; evdi is in Fedora).
+
+## dk2-revive extended-mode experiments (why the DK2-as-desktop matters)
+
+Older 0.3/0.4-extended apps render a **pre-distorted** image meant for the
+panel as-is. Under kwin, the DK2 as a display shows that image directly —
+connect the adapter → control box, let kwin drive it, run the demo on that
+output, wear the headset. The image is rotated (portrait panel): kwin can
+rotate the output (`kscreen-doctor --output DP-2.rotation.left` style) or the
+demo may handle it. This is Phase 7 research territory — the harness for it is
+exactly Options 1+4 combined.
+
+## Living-room revision (single-output reality)
+
+§10 assumed two DP outputs (TV + DK2) — **corrected**: with one output, the
+living room is:
+
+- DK2 on the DP (via adapter); TV gets the **control-box pass-through**
+  (spectators see the distorted VR view) or nothing.
+- Spectator/TV desktop: RDP from the TV-side laptop, or an RDP-capable TV
+  app, or the MST-hub route above.
+- The 80 W box + TV + VR: smart plug for "VR mode" still applies.
+
+## Decision matrix
+
+| Situation | Use |
+|---|---|
+| Phase 4 tracking test (now) | nothing — USB only |
+| Phase 5-6 SteamVR (desk) | Option 1 (krdp virtual monitor) — recommended, $0 |
+| Want monitor + DK2 simultaneously on the desk | Option 3 (DP 1.4 MST hub) — $30-60 |
+| Spectator mirror only | Option 4 (control-box pass-through) — $0 |
+| Desktop on the second screen without the VR stack | Option 5 (DisplayLink) |
+| dk2-revive extended-mode research | Option 1 + DK2-as-desktop (Option 4 chain) |
+| Living room | DK2 on DP + pass-through to TV + RDP for control |

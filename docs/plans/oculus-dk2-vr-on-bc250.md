@@ -183,6 +183,12 @@ legacy and the driver needs a macOS build; Elite stays Windows/Proton-only.
 
 ## 8. Living-room deployment (the couch goal)
 
+> **Single-output reality (2026-12-11):** the board wires only ONE video
+> output (DP) — see
+> [bc250-single-output-dk2-display.md](bc250-single-output-dk2-display.md)
+> for the full workaround matrix (krdp virtual monitor, MST hub, control-box
+> pass-through, DisplayLink). The dual-DP assumption below is retired.
+
 Endgame: the BC-250 moves to the TV as the living-room VR/console box. Design
 notes, in dependency order:
 

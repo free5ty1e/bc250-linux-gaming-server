@@ -46,3 +46,14 @@ KDE. Hostname `bc250a` (config.env: BC_HOSTNAME).
   *parity error* means the SoC wedged (see [[gpu-compute]] incident 2026-12-07).
 - GFX1013/Cyan Skillfish is barely-supported silicon: treat heavy Vulkan compute
   as experimental (supervised only).
+
+## Video outputs (verified 2026-12-11)
+- ONE physical video output (DP). The GPU exposes two logical DP connectors
+  (card1-DP-1/DP-2) but only DP-1 is wired.
+- Single-output implications: monitor XOR DK2; workarounds documented in
+  docs/plans/bc250-single-output-dk2-display.md — krfb-virtualmonitor (Plasma
+  6.8, installed) gives a RDP-served virtual desktop so the session survives
+  with zero physical outputs; kwin 6.8 supports DRM leasing (SteamVR HMD
+  path); DP 1.4 MST hubs can split monitor+DK2 (needs HBR3 for 4K60+1080p75);
+  the DK2 control box has an HDMI pass-through (spectator mirror).
+- USB 3 ports cannot output video natively (DisplayLink adapters only).
