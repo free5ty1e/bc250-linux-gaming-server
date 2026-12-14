@@ -15,7 +15,19 @@ action remains before the tracking test: udev rules.
 - Demo corpus: `~/vr-src/corpus/` (5 demos extracted + cataloged in the
   oculus-dk2-revive repo docs/recon/)
 
-## THE one sudo command (Phase 3+4 finish line)
+## ✅ STATUS 2026-12-14: Phase 4 PASSED — tracking verified
+openhmd_simple_example streams LIVE rotation quaternions from the DK2 IMU
+(owner-verified: values change with headset movement). Position vec = 0 is
+expected — positional tracking needs the IR camera actively viewing the
+headset; OpenHMD fills it in when locked, and SteamVR-OpenHMD handles the
+camera automatically in the SteamVR phase.
+
+**Next: Steam GUI → install SteamVR (needs Steam login) →
+./vr/50-install-steamvr-driver.sh (driver already built) → connect DK2 HDMI
+via the DP→HDMI adapter → launch SteamVR (kwin DRM-leases the panel;
+desktop stays alive via krfb-virtualmonitor/RDP port 3390).**
+
+## THE one sudo command (Phase 3 — already done ✓)
 ```sh
 sudo cp ~/vr-src/xr-hardware/70-xrhardware.rules /etc/udev/rules.d/ && \
 sudo udevadm control --reload && sudo udevadm trigger
