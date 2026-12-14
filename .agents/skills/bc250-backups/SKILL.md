@@ -1,5 +1,5 @@
 ---
- bc250-backups
+name: bc250-backups
 description: Create, verify and restore BC-250 backups — repo site-config 7z, Hugging Face model preservation (GLM models), and full-disk imaging with restore to a larger drive. Use for backup, archive, restore, migration or disaster-recovery tasks.
 ---
 

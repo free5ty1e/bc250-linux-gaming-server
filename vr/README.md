@@ -17,11 +17,15 @@ action remains before the tracking test: udev rules.
 
 ## THE one sudo command (Phase 3+4 finish line)
 ```sh
-sudo cp ~/vr-src/xr-hardware/60-xr-hardware.rules /etc/udev/rules.d/ && \
-sudo udevadm control --reload && sudo udevadm trigger && \
-unplug/replug the DK2 USB cables, then:
+sudo cp ~/vr-src/xr-hardware/70-xrhardware.rules /etc/udev/rules.d/ && \
+sudo udevadm control --reload && sudo udevadm trigger
+# then unplug/replug the DK2 USB cables (rules use TAG+=uaccess — the active
+# seat user gets device access without a reboot), and run:
 ~/vr-src/OpenHMD/build-vr/src/openhmd_simple_example
 ```
+(The rules file is vendored in this repo at vr/60-xrhardware.rules; the
+xr-hardware repo names it 70-xrhardware.rules and covers Oculus vendor 2833
+including the DK2 HMD 2021 + camera 0021 with uaccess tags.)
 Expected: the Rift DK2 appears as device (vendor Oculus), orientation/position
 values stream and CHANGE as you move the headset.
 

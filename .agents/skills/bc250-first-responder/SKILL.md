@@ -1,5 +1,5 @@
 ---
- bc250-first-responder
+name: bc250-first-responder
 description: Triage and health-check the BC-250 Fedora server (Radmin VPN, Minecraft servers, GPU). Use when something is down, degraded, wedged, or when asked for a status/health check on bc250a.
 ---
 

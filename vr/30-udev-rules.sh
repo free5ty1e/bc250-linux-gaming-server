@@ -5,6 +5,6 @@ SRC="$HOME/vr-src/xr-hardware"
 mkdir -p "$HOME/vr-src"
 [ -d "$SRC" ] || git clone https://gitlab.freedesktop.org/monado/utilities/xr-hardware.git "$SRC"
 git -C "$SRC" pull --ff-only || true
-cp -f "$SRC"/60-xr-hardware.rules /etc/udev/rules.d/
+cp -f "$SRC"/70-xrhardware.rules /etc/udev/rules.d/
 udevadm control --reload && udevadm trigger
 echo "udev rules installed. Unplug/replug the DK2 USB cables, then ./vr/40-test-openhmd.sh"
