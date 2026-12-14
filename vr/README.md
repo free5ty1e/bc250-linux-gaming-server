@@ -21,7 +21,9 @@ sudo cp ~/vr-src/xr-hardware/70-xrhardware.rules /etc/udev/rules.d/ && \
 sudo udevadm control --reload && sudo udevadm trigger
 # then unplug/replug the DK2 USB cables (rules use TAG+=uaccess — the active
 # seat user gets device access without a reboot), and run:
-~/vr-src/OpenHMD/build-vr/src/openhmd_simple_example
+cd ~/vr-src/OpenHMD/build-vr && ./openhmd_simple_example
+# (run from the build dir so libopenhmd.so resolves; or prefix
+#  LD_LIBRARY_PATH=~/vr-src/OpenHMD/build-vr)
 ```
 (The rules file is vendored in this repo at vr/60-xrhardware.rules; the
 xr-hardware repo names it 70-xrhardware.rules and covers Oculus vendor 2833
