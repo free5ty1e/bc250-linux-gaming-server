@@ -27,6 +27,13 @@
 - If a commit accidentally lands on the main branch: do NOT force-push on your
   own — branch from it and propose the reset to the owner.
 
+## SESSION BACKUP POLICY (owner directive, 2026-12-15)
+At the end of every development cycle — any final message + summary awaiting
+owner response — run `./backup-agent-session.sh` (backups the live Pi session:
+JSONL + markdown + HTML, rolling 4-set on the NAS). Never modify the live
+session file; backup is read-only. Restore testing happens ONLY in sandbox
+agent dirs (`~/vr-src/pi-sandbox/`). The owner may request this in any session.
+
 ## Knowledge & capability policy (owner directive)
 - After completing any unit of work that produced durable knowledge: **update
   `.llm-wiki/`** (ingest per its SCHEMA.md — pages, index, log).
