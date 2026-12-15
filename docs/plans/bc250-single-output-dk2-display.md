@@ -118,6 +118,42 @@ USB 3 — giving your monitor a real output while the DP serves the DK2.
 - Fedora: `dnf install evdi displaylink` (the displaylink package may need the
   RPM Fusion-adjacent repo; evdi is in Fedora).
 
+## The 2026-12-15 incident, analyzed (journal + kernel evidence)
+
+What happened when the DK2 chain replaced the monitor:
+1. **RDP death** = kwin ended up with **zero outputs** → krdp's screencast
+   portal failed (`Could not start screencast session, error code 2`, repeated
+   on every reconnect attempt 12:39-12:44). Not a crash — the session lived;
+   it just had no display to encode. Reconnect succeeded the moment the
+   monitor returned (12:40+ powerdevil events).
+2. **DK2 panel dark** — underdetermined from logs (kernel doesn't log routine
+   HPD events, and powerdevil entries can't distinguish which display). The
+   decisive measurement: read `/sys/class/drm/card1-DP-1/status` with the
+   DK2 chain connected — the agent can do this live from its own session
+   (no RDP needed).
+
+## Live-diagnostic procedure (agent runs; owner swaps cables)
+
+1. Agent arms `krfb-virtualmonitor` (port 3390) — kwin always has an output.
+2. Owner unplugs the monitor DP, connects the DK2 chain (adapter → control
+   box, AC + USB connected).
+3. Agent reads (no RDP required):
+   ```sh
+   cat /sys/class/drm/card1-DP-1/status   # connected = EDID negotiation OK
+   cat /sys/class/drm/card1-DP-1/modes    # 1920x1080@75 present?
+   ```
+4. Interpretation:
+   - `connected` + 1080p75 → signal chain fine; kwin drives it; proceed to
+     SteamVR (which DRM-leases the connector).
+   - `disconnected` → the adapter↔control-box negotiation fails. Isolate:
+     adapter + normal TV (owner-verified OK) → so the control-box side is the
+     variable → test the box on the iMac reference rig (known-good host).
+
+**Owner note:** also isolate the ADAPTER from the BOX using the control box's
+own **HDMI pass-through output** → desk monitor: if the pass-through shows the
+desktop while the box is fed by the adapter, the box relays fine and the
+headset panel path is the question.
+
 ## dk2-revive extended-mode experiments (why the DK2-as-desktop matters)
 
 Older 0.3/0.4-extended apps render a **pre-distorted** image meant for the
