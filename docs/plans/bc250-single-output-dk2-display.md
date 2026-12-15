@@ -90,22 +90,17 @@ try the DK2 on the hub's primary port. **Note:** DRM-lease of an MST-branch
 connector is the experimental corner — if SteamVR can't lease through the
 hub, fall back to Option 1 (krdp) with the hub removed.
 
-## Option 4 — the DK2 control box's HDMI pass-through (spectator mirror)
+## Option 4 — REMOVED: the DK2 has NO HDMI pass-through
 
-The DK2 control box has an **HDMI pass-through output**: whatever the PC sends
-is mirrored out again to a monitor. So the chain becomes:
+**Correction (2026-12-14):** an earlier version of this document claimed the
+DK2 control box has an HDMI pass-through output. **The owner's physical
+inspection disproved this**: the control box has only two circular ports (DC
+power barrel + 3.5 mm sync jack) with the cable assembly molded through it.
+The DK1's breakout box had a pass-through; the DK2 dropped it. See the
+dk2-revive wiki (dk2-hardware page) for the verified connector inventory.
 
-```
-BC-250 DP → DP-HDMI adapter → control box HDMI-in
-                                    └→ control box HDMI-out → desk monitor
-```
-
-- **In extended-desktop mode** (dk2-revive experiments): the monitor shows the
-  (distorted, rotated) desktop exactly as the DK2 panel does — usable mirror.
-- **In direct mode (SteamVR):** the pass-through shows the raw panel image
-  (the distorted VR view) — a spectator mirror, not a desktop.
-- **Caveat:** this does NOT give you a normal desktop while the DK2 is the
-  display; pair it with Option 1 (krdp) for the desktop.
+The spectator/monitor need is covered by Option 1 (krdp virtual monitor) or
+Option 3 (MST hub).
 
 ## Option 5 — DisplayLink USB→HDMI adapter (desktop fallback)
 
@@ -169,8 +164,8 @@ exactly Options 1+4 combined.
 §10 assumed two DP outputs (TV + DK2) — **corrected**: with one output, the
 living room is:
 
-- DK2 on the DP (via adapter); TV gets the **control-box pass-through**
-  (spectators see the distorted VR view) or nothing.
+- DK2 on the DP (via adapter); TV mirror: SteamVR's desktop
+  mirror (via krdp/RDP) — the DK2 has no pass-through (corrected).
 - Spectator/TV desktop: RDP from the TV-side laptop, or an RDP-capable TV
   app, or the MST-hub route above.
 - The 80 W box + TV + VR: smart plug for "VR mode" still applies.
@@ -182,7 +177,7 @@ living room is:
 | Phase 4 tracking test (now) | nothing — USB only |
 | Phase 5-6 SteamVR (desk) | Option 1 (krdp virtual monitor) — recommended, $0 |
 | Want monitor + DK2 simultaneously on the desk | Option 3 (DP 1.4 MST hub) — $30-60 |
-| Spectator mirror only | Option 4 (control-box pass-through) — $0 |
+| Spectator mirror only | ~~Option 4~~ (DK2 has no pass-through — corrected) |
 | Desktop on the second screen without the VR stack | Option 5 (DisplayLink) |
 | dk2-revive extended-mode research | Option 1 + DK2-as-desktop (Option 4 chain) |
 | Living room | DK2 on DP + pass-through to TV + RDP for control |

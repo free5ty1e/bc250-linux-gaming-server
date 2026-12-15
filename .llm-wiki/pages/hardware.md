@@ -55,5 +55,5 @@ KDE. Hostname `bc250a` (config.env: BC_HOSTNAME).
   6.8, installed) gives a RDP-served virtual desktop so the session survives
   with zero physical outputs; kwin 6.8 supports DRM leasing (SteamVR HMD
   path); DP 1.4 MST hubs can split monitor+DK2 (needs HBR3 for 4K60+1080p75);
-  the DK2 control box has an HDMI pass-through (spectator mirror).
+  NOTE: the DK2 control box has NO HDMI pass-through (corrected 2026-12-14 — earlier claim was wrong).
 - USB 3 ports cannot output video natively (DisplayLink adapters only).
