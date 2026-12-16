@@ -30,13 +30,16 @@ Plasma 6.8 (this box: 6.8.4) ships **`krfb-virtualmonitor`** — a virtual
 desktop monitor served over RDP. Your desktop continues to exist with **zero
 physical outputs**; you see and control it from your laptop via RDP.
 
-**Commands:**
+**Commands (persistent service — implemented 2026-12-16):**
 ```sh
-# with the monitor disconnected and the DK2 on the DP output:
-systemctl --user start krdp            # if not already serving
-# OR a dedicated virtual monitor:
-krfb-virtualmonitor --resolution 1920x1080 --name "bc250-desktop" --password <pw> --port 3390 &
+systemctl --user status krfb-virtual.service   # enabled + running, port 3390
+# unit: ~/.config/systemd/user/krfb-virtual.service (Restart=always,
+# WantedBy=graphical-session.target — survives crashes, reboots and hotplugs;
+# kwin NEVER has zero outputs while it runs, so krdp 3389 also survives swaps)
 ```
+(The earlier ad-hoc `krfb-virtualmonitor &` arming died at every reboot/crash —
+which is exactly why the 2026-12-15 3390 attempt failed: the box had rebooted
+that morning and nothing was listening. The service fixes it permanently.)
 
 **Expected:** kwin keeps running with a virtual output; you RDP in from the
 laptop and have a full desktop; the DK2 is free for SteamVR to lease.
@@ -125,7 +128,9 @@ What happened when the DK2 chain replaced the monitor:
    HPD events, and powerdevil entries can't distinguish which display). The
    decisive measurement: read `/sys/class/drm/card1-DP-1/status` with the
    DK2 chain connected — the agent can do this live from its own session
-   (no RDP needed).
+   (no RDP needed). **Update:** the 3390 RDP endpoint failure had a separate
+   cause — the ad-hoc arming died at the box's power-cycle and nothing was
+   listening; the persistent service (above) resolves it.
 
 ## Live-diagnostic procedure (agent runs; owner swaps cables)
 
