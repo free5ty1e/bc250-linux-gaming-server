@@ -35,7 +35,8 @@ case "$MODE" in apply|revert|status) ;; *) die "usage: $0 [apply|revert|status]"
 
 [[ -d "$STEAM_DIR" ]] || die "Steam dir not found: $STEAM_DIR"
 # newest Sniper platform wins if several are unpacked
-LIB="$(ls -t $GLOB 2>/dev/null | head -1)"  # shellcheck disable=SC2086
+# shellcheck disable=SC2086  # $GLOB expands intentionally (glob + word-split safe here)
+LIB="$(ls -t $GLOB 2>/dev/null | head -1)"
 [[ -n "${LIB:-}" ]] || die "no Sniper libQt5Network.so.5.15.2 found (is SteamVR installed?)"
 log "target: $LIB"
 

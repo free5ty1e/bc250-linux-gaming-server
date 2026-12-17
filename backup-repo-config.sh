@@ -108,7 +108,7 @@ capture "$HOME/vr-src/OpenHMD/build-vr" "$FS_HOME/vr-src/OpenHMD-build-vr"
 capture "$HOME/vr-src/SteamVR-OpenHMD/build" "$FS_HOME/vr-src/SteamVR-OpenHMD-build"
 
 # Sniper-runtime Qt patch state (patched lib + pristine backup + status)
-SNIPER_LIB="$(ls -t "$HOME"/.local/share/Steam/steamapps/common/SteamLinuxRuntime_sniper/sniper_platform_*/files/lib/x86_64-linux-gnu/libQt5Network.so.5.15.2 2>/dev/null | head -1)"  # shellcheck disable=SC2086
+SNIPER_LIB="$(ls -t "$HOME"/.local/share/Steam/steamapps/common/SteamLinuxRuntime_sniper/sniper_platform_*/files/lib/x86_64-linux-gnu/libQt5Network.so.5.15.2 2>/dev/null | head -1)"
 if [[ -n "${SNIPER_LIB:-}" ]]; then
     mkdir -p "$REPO/$FS_HOME/vr-src/sniper-qt"
     cp -a "$SNIPER_LIB" "$REPO/$FS_HOME/vr-src/sniper-qt/" || log "[!] sniper lib capture failed"
