@@ -23,3 +23,4 @@
 /home/c/.local/share/applications/radmin-vpn.desktop|0644|c:c|app-menu entry (GUI on demand, restart/stop actions)
 /home/c/Desktop/Radmin-VPN.desktop|0755|c:c|desktop icon
 /home/c/.local/share/radmin-vpn-linux/wineprefix/radmin_mac|0644|c:c|stable TAP MAC (identity anchor)
+/etc/plasmalogin.conf|0644|root:root|plasma-login-manager: Relogin=true (kwin output-config recovery on logout)

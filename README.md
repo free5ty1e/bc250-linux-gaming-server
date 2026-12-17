@@ -23,8 +23,16 @@ Scripts fall back to auto-detection without it.
 | `filesystem/` | The actual backed-up files, in real filesystem layout. |
 | `docs/AMD BC-250 Optimal OS, Gaming & Local AI Setup Guide (V42).md` | The detailed living guide — every command verified on the real box. |
 | `minecraft-stack.sh` | One command to enable/disable the whole serving stack (both Bedrock servers + Radmin VPN + boot autostart). The BC-250 idles ~80 W — switch the stack off when a low-power laptop is serving instead. |
-| `backup-hf-model.sh` | Preserve any Hugging Face model repo in full: download (resumable), SHA-256-verify against HF LFS oids, MANIFEST.json, 7z archive (store-mode volumes). |
+| `backup-hf-model.sh` | Preserve any Hugging Face model repo in full: resumable download, SHA-256 vs HF LFS oids, MANIFEST.json, 7z store-mode volumes. NAS-direct by default, or `--stage-dir` on a USB drive as intermediate (`--clean-stage` reclaims it). |
+| `setup-usb-staging.sh` | Mount + prepare a removable drive as a model staging area (sudo). |
 | `restore-hf-model.sh` | Restore + verify those model archives on any machine, fully offline. |
+| `backup-repo-config.sh` | 7z of the gitignored site-config files (self-validating) → NAS, alongside model backups. |
+| `backup-disk-image.sh` / `restore-disk-image.sh` | Live system-disk imaging (btrfs send + dd) and bare-metal restore incl. automatic partition expansion for larger drives. See `docs/disaster-recovery.md`. |
+| `backup-glm-models.sh` | One command to preserve GLM-5.3 + GLM-5.3-Flash (+ unsloth GGUFs) to the NAS. |
+| `docs/plans/oculus-dk2-vr-on-bc250.md` | Plan: Oculus DK2 + SteamVR on the BC-250 (Elite Dangerous, Vivecraft, DK2-era demos + Nintendo/Sega VR remakes, with archived demo links). |
+| `vr/` | DK2 VR experiment automation (phase scripts + wizard) — supervised sessions only. |
+| `.llm-wiki/` | Durable operational knowledge base (Karpathy-pattern) for future sessions/agents. |
+| `.agents/skills/` | Agent skills (first-responder, radmin, minecraft-ops, gpu-safety, backups) — auto-load when working in this repo. |
 | `config.env.example` | Template for site-specific values. |
 | `docs/PLAN.md` | How this repo is run, and open items. |
 
