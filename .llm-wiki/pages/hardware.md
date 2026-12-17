@@ -57,3 +57,15 @@ KDE. Hostname `bc250a` (config.env: BC_HOSTNAME).
   path); DP 1.4 MST hubs can split monitor+DK2 (needs HBR3 for 4K60+1080p75);
   NOTE: the DK2 control box has NO HDMI pass-through (corrected 2026-12-14 — earlier claim was wrong).
 - USB 3 ports cannot output video natively (DisplayLink adapters only).
+
+## The kwin-restart session-death lesson (2026-12-16)
+Restarting `plasma-kwin_wayland` on Wayland **ends the graphical session** —
+it is not a compositor-only bounce. RDP dies, apps' Wayland connections drop,
+SDDM takes the display. Prevention/fix: configure SDDM **auto-login**
+(`/etc/sddm.conf.d/autologin.conf`: User + Session=plasma + Relogin=true) so
+any session restart self-recovers. Also: kwin rewrites
+`kwinoutputconfig.json` from its IN-MEMORY state on every output change and at
+session end — hand-edits to that file must be timed for when kwin is NOT
+running (e.g., right after a logout), or they get clobbered. The DK2 output
+enable procedure: patch the file → logout (kwin stops) → autologin restarts
+kwin → it reads the patched config → the DK2 output enables.
