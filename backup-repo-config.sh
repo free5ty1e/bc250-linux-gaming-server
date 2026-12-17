@@ -4,6 +4,11 @@
 # into a small 7z with repo-relative paths, stored alongside the model backups.
 # Restoring = extract into the repo root.
 #
+# Before archiving, it CAPTURES the live DK2/VR configuration into the
+# filesystem/ staging tree: kwin output state, krfb-virtual service, SteamVR
+# driver settings, plasmalogin, the no-root vr-src build artifacts, and the
+# Sniper-runtime Qt certificate-crash patch state (see vr/patch-sniper-qt.sh).
+#
 # The archive contains real IPs/RID — it is for YOUR NAS, never the public repo.
 #
 # Usage:
@@ -24,7 +29,12 @@ FILES=(
     "filesystem/captured-manifest.txt"
     "filesystem/captured-system-state.txt"
     "filesystem/etc/fstab"
+    "filesystem/etc/plasmalogin.conf"
     "filesystem/home/${LOGIN_USER}/.local/share/radmin-vpn-linux/radmin-identity.txt"
+    "filesystem/home/${LOGIN_USER}/.config/kwinoutputconfig.json"
+    "filesystem/home/${LOGIN_USER}/.config/systemd/user/krfb-virtual.service"
+    "filesystem/home/${LOGIN_USER}/.local/share/Steam/config/steamvr.vrsettings"
+    "filesystem/home/${LOGIN_USER}/vr-src"
 )
 ARCHIVE_NAME="bc250-repo-config_$(date +%Y%m%d_%H%M%S).7z"
 
@@ -63,16 +73,58 @@ if [[ "${1:-}" == "--verify" ]]; then
     exit 0
 fi
 
-# collect what exists
+mkdir -p "$DEST" 2>/dev/null || die "cannot create $DEST (check NAS mount / HF_ARCHIVE_DIR in config.env)"
+[[ -w "$DEST" ]] || die "$DEST not writable by $(id -un) — remount the NAS writable:
+  sudo mount -o remount,uid=$(id -u),gid=$(id -g) ${NAS_MOUNT:-/mnt/primedatapool}"
+
+# ---- DK2/VR live-config capture -------------------------------------------
+# Stage the live VR/DK2 configuration into filesystem/ so it rides in this
+# archive. cp -aT overwrites in place (stale files may linger if a source
+# disappears — acceptable for a config snapshot).
+FS_HOME="filesystem/home/$LOGIN_USER"
+capture() { # capture <live-path> <repo-relative-dest>
+    local src="$1" dst="$REPO/$2"
+    if [[ -e "$src" ]]; then
+        mkdir -p "$(dirname "$dst")"
+        if [[ -d "$src" ]]; then
+            cp -aT "$src" "$dst" && log "  captured $2/" || log "[!] capture FAILED: $src"
+        else
+            cp -a "$src" "$dst" && log "  captured $2" || log "[!] capture FAILED: $src"
+        fi
+    else
+        log "[!] capture skip (missing): $src"
+    fi
+}
+
+capture "$HOME/.config/kwinoutputconfig.json" "$FS_HOME/.config/kwinoutputconfig.json"
+capture "$HOME/.config/systemd/user/krfb-virtual.service" "$FS_HOME/.config/systemd/user/krfb-virtual.service"
+capture "$HOME/.local/share/Steam/config/steamvr.vrsettings" "$FS_HOME/.local/share/Steam/config/steamvr.vrsettings"
+capture "/etc/plasmalogin.conf" "filesystem/etc/plasmalogin.conf"
+
+# vr-src working trees: cert shim + no-root build prefix + built artifacts
+capture "$HOME/vr-src/cert-shim" "$FS_HOME/vr-src/cert-shim"
+capture "$HOME/vr-src/local-prefix" "$FS_HOME/vr-src/local-prefix"
+capture "$HOME/vr-src/OpenHMD/build-vr" "$FS_HOME/vr-src/OpenHMD-build-vr"
+capture "$HOME/vr-src/SteamVR-OpenHMD/build" "$FS_HOME/vr-src/SteamVR-OpenHMD-build"
+
+# Sniper-runtime Qt patch state (patched lib + pristine backup + status)
+SNIPER_LIB="$(ls -t "$HOME"/.local/share/Steam/steamapps/common/SteamLinuxRuntime_sniper/sniper_platform_*/files/lib/x86_64-linux-gnu/libQt5Network.so.5.15.2 2>/dev/null | head -1)"  # shellcheck disable=SC2086
+if [[ -n "${SNIPER_LIB:-}" ]]; then
+    mkdir -p "$REPO/$FS_HOME/vr-src/sniper-qt"
+    cp -a "$SNIPER_LIB" "$REPO/$FS_HOME/vr-src/sniper-qt/" || log "[!] sniper lib capture failed"
+    [[ -f "$SNIPER_LIB.orig-backup" ]] && cp -a "$SNIPER_LIB.orig-backup" "$REPO/$FS_HOME/vr-src/sniper-qt/"
+    "$REPO/vr/patch-sniper-qt.sh" status > "$REPO/$FS_HOME/vr-src/sniper-qt/patch-status.txt" 2>&1 || true
+    log "  captured $FS_HOME/vr-src/sniper-qt/ (Sniper Qt patch state)"
+else
+    log "[!] capture skip (missing): Sniper runtime libQt5Network"
+fi
+
+# collect what exists (AFTER capture — captured files must be included)
 PRESENT=()
 for f in "${FILES[@]}"; do
     [[ -e "$REPO/$f" ]] && PRESENT+=("$f")
 done
 ((${#PRESENT[@]})) || die "no site files found to back up (nothing in the list exists)"
-
-mkdir -p "$DEST" 2>/dev/null || die "cannot create $DEST (check NAS mount / HF_ARCHIVE_DIR in config.env)"
-[[ -w "$DEST" ]] || die "$DEST not writable by $(id -un) — remount the NAS writable:
-  sudo mount -o remount,uid=$(id -u),gid=$(id -g) ${NAS_MOUNT:-/mnt/primedatapool}"
 
 # nested localdocs git repo: auto-commit uncommitted changes (owner policy:
 # every localdocs change is committed with a message; history rides in archives)

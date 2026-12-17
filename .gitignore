@@ -8,6 +8,12 @@ filesystem/captured-system-state.txt
 filesystem/home/c/.local/share/radmin-vpn-linux/radmin-identity.txt
 filesystem/etc/fstab
 
+# DK2/VR live captures (site-specific: display UUIDs, Steam ID, VNC password)
+filesystem/home/c/.config/kwinoutputconfig.json
+filesystem/home/c/.config/systemd/user/krfb-virtual.service
+filesystem/home/c/.local/share/Steam/
+filesystem/home/c/vr-src/
+
 # local noise
 *.log
 *.swp
