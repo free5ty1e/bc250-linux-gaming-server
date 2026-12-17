@@ -49,6 +49,8 @@ when SteamVR starts, kwin leases the DK2's connector to SteamVR's compositor,
 which drives the panel directly (this is the mechanism Plasma added exactly
 for VR HMDs). The desktop survives on the virtual/RDP output.
 
+**Recovery path if everything display-side breaks:** SSH (`ssh c@192.168.100.112`) — works with zero displays; from there all the diagnostics and config fixes in this document are runnable (see also docs/disaster-recovery.md).
+
 **Troubleshooting:** SteamVR says "display lost" → check kwin version ≥ 6.8
 (have 6.8.4) and that the DK2 shows as a connector (`ls /sys/class/drm/` —
 you should see a *connected* DP or HDMI connector once the control box is

@@ -32,6 +32,24 @@ Mechanics: read-only btrfs snapshots of `root` and `home` are taken at
 `btrfs send | 7z a -t7z -mx=0 -v50g -si` into volume sets, boot partitions are
 dd'd, and the read-only snapshots are deleted afterwards.
 
+## The display-independent recovery path: SSH (verified 2026-12-15)
+
+RDP depends on the Wayland session having a display — the exact thing that
+breaks in DK2/display experiments. **SSH does not**: it works with zero
+monitors, zero Wayland, zero desktop.
+
+- sshd: active, port 22, firewall `service ssh` enabled ✓
+- Auth: password (login password) + pubkey both enabled
+- From any machine: `ssh c@192.168.100.112` → full shell → Pi sessions
+  (`pi -r` / `pi --session <id>`), all the repo scripts, journalctl, edits.
+- Recommended: key-based (`ssh-copy-id` from your Mac) so recovery works
+  without consulting passwords.
+
+**When the display chain breaks and RDP is dead:** SSH in and run the
+diagnostics from the wiki (`/sys/class/drm/*/status`, kwin supportInformation,
+the kwinoutputconfig reset) — or have the agent do it from its local session,
+which is SSH-independent anyway (the Pi harness runs on the box).
+
 ## Restore (bare metal — from a Fedora live ISO)
 
 ```sh
