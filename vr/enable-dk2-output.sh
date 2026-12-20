@@ -20,6 +20,15 @@
 #   vr/enable-dk2-output.sh --check   # dry-run: show what it would do
 #   vr/enable-dk2-output.sh apply     # stop kwin (systemd) + patch + restart
 #
+# LAUNCH DETACHED — a terminal inside the graphical session DIES when kwin
+# stops (observed: script killed mid-run, config unpatched). The robust way:
+#   systemd-run --user --unit=dk2-enable \
+#     ~/Documents/code/bc250ChrisDevServer/vr/enable-dk2-output.sh apply
+#   journalctl --user -u dk2-enable -f
+# A transient user unit survives the session teardown. The script retries the
+# stop→patch→start cycle up to 3 times in case plasmalogin's Relogin races the
+# patch window.
+#
 # IMPORTANT (F45/plasmalogin): kwin runs as the systemd user unit
 # plasma-kwin_wayland.service under user@1000.service — loginctl
 # terminate-session does NOT stop it (session processes live outside the
@@ -66,7 +75,7 @@ while IFS= read -r sid; do
     c="$(loginctl show-session "$sid" -p Class --value 2>/dev/null)"
     [[ "$t" == "wayland" && "$c" == "user" ]] || continue
     if [[ -n "$myscope" && "session-$sid.scope" == "$myscope" ]]; then
-        die "this script is running INSIDE the graphical session (session $sid) — it would die before patching. Run it from SSH instead"
+        die "this script is running INSIDE the graphical session (session $sid) — it would die when kwin stops. Launch detached: systemd-run --user --unit=dk2-enable $0 apply"
     fi
     GS="$sid"
 done < <(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}')
@@ -93,19 +102,20 @@ if [[ "$MODE" == "--check" ]]; then
     exit 0
 fi
 
-# ---- 4. stop kwin via its systemd user unit, wait for exit ----------------
-log "stopping plasma-kwin_wayland.service (RDP drops for a few seconds)"
-systemctl --user stop plasma-kwin_wayland.service 2>/dev/null || true
-gone=0
-for _ in $(seq 1 50); do
-    if ! pgrep -x "$KWIN_BIN" > /dev/null; then gone=1; break; fi
-    sleep 0.2
-done
-[[ "$gone" == 1 ]] || die "kwin still running after 10s — refusing to patch (it would clobber)"
-log "kwin stopped — patching window open"
+# ---- 4-6. stop → patch → start, retried (Relogin may race the window) -----
+SUCCESS=0
+for CYCLE in 1 2 3; do
+    log "=== cycle $CYCLE: stopping plasma-kwin_wayland.service (RDP blips) ==="
+    systemctl --user stop plasma-kwin_wayland.service 2>/dev/null || true
+    gone=0
+    for _ in $(seq 1 50); do
+        if ! pgrep -x "$KWIN_BIN" > /dev/null; then gone=1; break; fi
+        sleep 0.2
+    done
+    [[ "$gone" == 1 ]] || { log "[!] kwin still running after 10s — skipping cycle $CYCLE"; continue; }
+    log "kwin stopped — patch window open"
 
-# ---- 5. patch --------------------------------------------------------------
-python3 - "$CFG" << 'PYEOF' || exit 1
+    python3 - "$CFG" << 'PYEOF' || exit 1
 import json, sys
 p = sys.argv[1]
 d = json.load(open(p))
@@ -119,24 +129,42 @@ open(p, 'w').write(json.dumps(d, indent=4))
 print(f"  removed {removed} stale DP-1 entries ✓")
 PYEOF
 
-# ---- 6. wait for the new session and report -------------------------------
-# ---- 6. restart kwin (unit start; plasmalogin Relogin is the fallback) -----
-log "starting plasma-kwin_wayland.service"
-systemctl --user start plasma-kwin_wayland.service 2>/dev/null || true
-log "waiting for fresh kwin…"
-newkwin=""
-for _ in $(seq 1 75); do
-    if pgrep -x "$KWIN_BIN" > /dev/null; then newkwin=1; break; fi
-    sleep 0.2
+    log "starting plasma-kwin_wayland.service"
+    systemctl --user start plasma-kwin_wayland.service 2>/dev/null || true
+    newkwin=""
+    for _ in $(seq 1 75); do
+        if pgrep -x "$KWIN_BIN" > /dev/null; then newkwin=1; break; fi
+        sleep 0.2
+    done
+    if [[ -z "$newkwin" ]]; then
+        log "[!] kwin did not come back within 15s (cycle $CYCLE) — retrying after a pause"
+        sleep 5
+        continue
+    fi
+    sleep 3
+
+    # verify: does the fresh kwin now enumerate DP-1?
+    FOUND=""
+    for wl in wayland-0 wayland-1 wayland-2; do
+        if WAYLAND_DISPLAY="$wl" XDG_RUNTIME_DIR="/run/user/$(id -u)" kscreen-doctor -o 2>/dev/null | grep -q "DP-1"; then
+            FOUND="$wl"; break
+        fi
+    done
+    if [[ -n "$FOUND" ]]; then
+        log "✓✓ DP-1 enumerated by kwin (socket $FOUND) — cycle $CYCLE"
+        SUCCESS=1
+        break
+    fi
+    log "[!] DP-1 still absent after cycle $CYCLE — Relogin may have raced the patch; retrying"
 done
-if [[ -z "$newkwin" ]]; then
-    log "[!] kwin did not come back within 15s — check 'loginctl list-sessions'; SSH still works for recovery"
-    exit 1
+
+if [[ "$SUCCESS" != 1 ]]; then
+    log "[x] DP-1 not enumerated after 3 cycles — check ~/.config/kwinoutputconfig.json (is the stale entry back?) and journalctl --user -u plasma-kwin_wayland"
 fi
-sleep 3
-log "new kwin is up — output state:"
-for wl in wayland-0 wayland-1; do
-    out="$(WAYLAND_DISPLAY="$wl" XDG_RUNTIME_DIR="/run/user/$(id -u)" kscreen-doctor -o 2>/dev/null | grep -E "Output:|connected|Modes:" | head -6)"
+
+log "final output state:"
+for wl in wayland-0 wayland-1 wayland-2; do
+    out="$(WAYLAND_DISPLAY="$wl" XDG_RUNTIME_DIR="/run/user/$(id -u)" kscreen-doctor -o 2>/dev/null | grep -E "Output:|connected|disabled|Modes:" | head -12)"
     [[ -n "$out" ]] && { echo "$out"; break; }
 done
 log "if DP-1 shows enabled with 1080x1920, the DK2 panel is lit — reconnect RDP now"
