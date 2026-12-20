@@ -18,12 +18,17 @@
 #
 # Usage:
 #   vr/enable-dk2-output.sh --check   # dry-run: show what it would do
-#   vr/enable-dk2-output.sh apply     # terminate graphical session + patch
+#   vr/enable-dk2-output.sh apply     # stop kwin (systemd) + patch + restart
 #
-# WARNING (apply): drops the graphical session (RDP disconnects).
-# plasmalogin Relogin=true brings it back in a few seconds; reconnect RDP.
-# Run from SSH or approve the agent to run it — if run from a terminal INSIDE
-# the graphical session, the script dies with the session before patching.
+# IMPORTANT (F45/plasmalogin): kwin runs as the systemd user unit
+# plasma-kwin_wayland.service under user@1000.service — loginctl
+# terminate-session does NOT stop it (session processes live outside the
+# session scope) and raw kills wedge the stack. The correct way is
+# systemctl --user stop/start of that unit.
+#
+# WARNING (apply): the graphical session restarts (RDP drops for a few
+# seconds; krfb-virtual and plasmalogin Relogin=true restore it). Safe to run
+# from SSH or from a terminal inside the session (app.slice shells survive).
 set -uo pipefail
 
 CFG="$HOME/.config/kwinoutputconfig.json"
@@ -88,9 +93,9 @@ if [[ "$MODE" == "--check" ]]; then
     exit 0
 fi
 
-# ---- 4. terminate the graphical session and wait for kwin to exit --------
-log "terminating graphical session $GS (plasmalogin Relogin will restore it)"
-loginctl terminate-session "$GS" 2>/dev/null || pkill -TERM -u "$(id -un)" -x "$KWIN_BIN" 2>/dev/null || true
+# ---- 4. stop kwin via its systemd user unit, wait for exit ----------------
+log "stopping plasma-kwin_wayland.service (RDP drops for a few seconds)"
+systemctl --user stop plasma-kwin_wayland.service 2>/dev/null || true
 gone=0
 for _ in $(seq 1 50); do
     if ! pgrep -x "$KWIN_BIN" > /dev/null; then gone=1; break; fi
@@ -115,14 +120,17 @@ print(f"  removed {removed} stale DP-1 entries ✓")
 PYEOF
 
 # ---- 6. wait for the new session and report -------------------------------
-log "waiting for plasmalogin autologin + fresh kwin…"
+# ---- 6. restart kwin (unit start; plasmalogin Relogin is the fallback) -----
+log "starting plasma-kwin_wayland.service"
+systemctl --user start plasma-kwin_wayland.service 2>/dev/null || true
+log "waiting for fresh kwin…"
 newkwin=""
 for _ in $(seq 1 75); do
     if pgrep -x "$KWIN_BIN" > /dev/null; then newkwin=1; break; fi
     sleep 0.2
 done
 if [[ -z "$newkwin" ]]; then
-    log "[!] kwin did not come back within 15s — check `loginctl list-sessions`; SSH still works for recovery"
+    log "[!] kwin did not come back within 15s — check 'loginctl list-sessions'; SSH still works for recovery"
     exit 1
 fi
 sleep 3
