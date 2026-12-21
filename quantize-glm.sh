@@ -44,6 +44,9 @@ ASSUME_YES=0
 CHECK_ONLY=0
 LIST_ONLY=0
 BUILD_DIR="${HOME}/llama.cpp"
+VENV="${HOME}/llama.cpp-venv"
+SEVENZAP="7z"
+PYRUN="python3"
 
 # ── little helpers (bash 3.2-safe) ─────────────────────────────────────────
 log()  { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
@@ -78,6 +81,23 @@ detect_nas() {
     if [ -d "$NAS_DEFAULT_MAC" ]; then NAS="$NAS_DEFAULT_MAC"
     elif [ -d "$NAS_DEFAULT_LINUX" ]; then NAS="$NAS_DEFAULT_LINUX"
     else NAS=""; fi
+}
+# macOS: 7z may come from brew sevenzip (binary 7zz) or p7zip (7z)
+detect_7z() {
+    if command -v 7z > /dev/null 2>&1; then SEVENZAP="7z"
+    elif command -v 7zz > /dev/null 2>&1; then SEVENZAP="7zz"
+    else SEVENZAP=""; fi
+}
+# macOS PEP 668: Homebrew python refuses system pip installs — use a venv
+# (in $HOME, NOT on the USB: exFAT/FAT USB drives break venv symlinks)
+setup_python() {
+    if [ "$(uname -s)" = Darwin ]; then
+        if [ ! -x "$VENV/bin/python" ]; then
+            log "creating python venv at $VENV (macOS Homebrew python needs one)"
+            python3 -m venv "$VENV" || die "python3 -m venv failed"
+        fi
+        PYRUN="$VENV/bin/python"
+    fi
 }
 
 # serving-speed estimates (tokens/sec) per level tier and chip — HONEST ESTIMATES
@@ -159,10 +179,11 @@ space_check() { # $1 = needed bytes, $2 = path to check
 
 step_extract() { # $1 = archive .001, $2 = dest dir
     [ -f "$1" ] || die "archive not found: $1"
-    need 7z
+    detect_7z
+    [ -n "$SEVENZAP" ] || die "7z/7zz not found — macOS: brew install sevenzip; Linux: dnf install p7zip-plugins"
     mkdir -p "$2"
     log "extracting $(basename "$1") (whole multi-volume set) -> $2"
-    (cd "$2" && 7z x -y "$1") || die "7z extraction failed"
+    (cd "$2" && "$SEVENZAP" x -y "$1") || die "7z extraction failed"
 }
 
 step_build() {
@@ -170,13 +191,19 @@ step_build() {
         log "llama.cpp already built at $BUILD_DIR/build/bin ✓"
         return
     fi
-    need git; need cmake; need python3
+    need git; need python3
+    command -v cmake > /dev/null 2>&1 || die "cmake missing — macOS: brew install cmake; Linux: dnf install cmake"
     if [ ! -d "$BUILD_DIR" ]; then
         log "cloning llama.cpp"
         git clone --depth 1 https://github.com/ggml-org/llama.cpp "$BUILD_DIR" || die "clone failed"
     fi
+    setup_python
     log "installing python requirements (convert_hf_to_gguf needs them)"
-    pip3 install -r "$BUILD_DIR/requirements.txt" || log "[!] pip install failed — conversion may still work if deps exist"
+    if [ "$PYRUN" != "python3" ]; then
+        "$VENV/bin/pip" install -r "$BUILD_DIR/requirements.txt" || log "[!] pip install failed — conversion may still work if deps exist"
+    else
+        pip3 install -r "$BUILD_DIR/requirements.txt" || log "[!] pip install failed — conversion may still work if deps exist"
+    fi
     log "building llama.cpp (Metal $([ "$(uname -s)" = Darwin ] && echo ON || echo off))"
     cmake -S "$BUILD_DIR" -B "$BUILD_DIR/build" -DGGML_METAL=$([ "$(uname -s)" = Darwin ] && echo ON || echo OFF) -DLLAMA_CURL=ON > /dev/null || die "cmake configure failed"
     cmake --build "$BUILD_DIR/build" --config Release -j > /dev/null || die "build failed"
@@ -187,12 +214,13 @@ step_build() {
 step_convert() { # $1 = extracted model dir, $2 = output F16 gguf
     [ -f "$2" ] && { log "F16 already exists: $2 ✓ (delete it to re-convert)"; return; }
     need python3
+    setup_python
     local src; src="$(ls -d "$1"/*/ 2>/dev/null | head -1)"
     src="${src%/}"
     [ -d "$src" ] || src="$1"
     [ -f "$src/config.json" ] || die "no config.json under $1 — extraction layout unexpected"
     log "converting $src -> $2 (1-3 h for Flash-class models, disk-bound)"
-    python3 "$BUILD_DIR/convert_hf_to_gguf.py" "$src" --outfile "$2" --outtype f16 || die "conversion failed"
+    "$PYRUN" "$BUILD_DIR/convert_hf_to_gguf.py" "$src" --outfile "$2" --outtype f16 || die "conversion failed"
 }
 
 step_imatrix() { # $1 = F16 gguf, $2 = calib text, $3 = out imatrix
@@ -428,7 +456,9 @@ if [ "$CHECK_ONLY" = 1 ] || [ "$LIST_ONLY" = 1 ]; then
     echo "work dir : $WORK ($(df -Pk "$WORK" 2>/dev/null | awk 'NR==2{printf "%.0f GB free", $4/1024/1024}'))"
     echo "NAS      : ${NAS:-not mounted}"
     echo "llama.cpp: $([ -x "$BUILD_DIR/build/bin/llama-quantize" ] && echo "built ✓ ($BUILD_DIR/build/bin)" || echo "NOT built (the script will build it)")"
-    echo "deps     : 7z=$(command -v 7z > /dev/null 2>&1 && echo ok || echo MISSING) python3=$(command -v python3 > /dev/null 2>&1 && echo ok || echo MISSING) hf=$(command -v hf > /dev/null 2>&1 && echo ok || echo "missing (curl fallback ok)")"
+    detect_7z
+    echo "deps     : 7z=${SEVENZAP:-MISSING} python3=$(command -v python3 > /dev/null 2>&1 && echo ok || echo MISSING) hf=$(command -v hf > /dev/null 2>&1 && echo ok || echo "missing (curl fallback ok)")"
+    echo "python   : $PYRUN$([ "$PYRUN" != python3 ] && echo " (venv — macOS PEP 668)")"
     echo
     echo "Ladder (per 320 B params — sizes shift with the model's true param count):"
     printf '  %-9s %8s   %12s   %s\n' "level" "est size" "quant time" "serve speed"

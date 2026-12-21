@@ -176,43 +176,65 @@ Your NAS already holds the BF16 upstream:
 `FileSrvData/Ai/hf-archive/7z/zai-org__GLM-5.3-Flash_*.7z` (7 volumes, 306 GB
 compressed → ~620 GB extracted).
 
-**Commands** (worked example: Mac + external USB scratch drive — edit the
-three variables at the top for any other setup):
+**Commands** (macOS Terminal = zsh: paste the WHOLE block; every comment is on
+its own line — zsh breaks on inline `#` comments after commands):
 ```sh
-# ── edit these for your setup ─────────────────────────────────────────────
-NAS="/Volumes/PrimeDataPool"          # FileServer SMB mount on the Mac
-USB="/Volumes/MacScratch1"             # external USB scratch drive
-MODEL="GLM-5.3-Flash"                  # model family to process
+# ── 0. one-time tools (7z is already installed on this Mac) ────────────────
+brew install cmake
+
+# ── 1. variables (edit to taste) ──────────────────────────────────────────
+NAS="/Volumes/PrimeDataPool"
+USB="/Volumes/MacScratch1"
+MODEL="GLM-5.3-Flash"
 ARCHIVE="$NAS/FileSrvData/Ai/hf-archive/7z/zai-org__${MODEL}_20261210.7z.001"
-WORK="$USB/models/glm"                 # the .001 name pulls the whole 7-volume set
-# ──────────────────────────────────────────────────────────────────────────
-# Space plan for $USB (staged, cleanup built in):
-#   peak during conversion ~1.25 TB (bf16 extract 620 + F16 620)
-#   after step 6 cleanup  ~292 GB (both quants kept: 192 + 100)
+WORK="$USB/models/glm"
+VENV="$HOME/llama.cpp-venv"
 
-# 1. extract the BF16 upstream from your archive
-mkdir -p "$WORK/bf16" && cd "$WORK/bf16"
-7z x -y "$ARCHIVE"   # extracts zai-org__GLM-5.3-Flash/ (62 safetensors + config + tokenizer)
+# ── 2. space check — the whole pipeline peaks at ~1.25 TB on $USB ────────
+# (bf16 extract ~620 GB + F16 output ~620 GB; drops to ~292 GB after step 8)
+df -h "$USB"
 
-# 2. build llama.cpp (llama-quantize is NOT in the pip package — you must build):
-git clone https://github.com/ggml-org/llama.cpp ~/llama.cpp || (cd ~/llama.cpp && git pull)
-pip3 install -r ~/llama.cpp/requirements.txt
+# ── 3. extract the BF16 upstream (~620 GB, 20-40 min) ────────────────────
+mkdir -p "$WORK/bf16"
+cd "$WORK/bf16"
+7z x -y "$ARCHIVE"
+
+# ── 4. python venv — REQUIRED on macOS: Homebrew python blocks bare pip ───
+# (PEP 668 'externally-managed-environment'). Keep the venv in $HOME, NOT on
+# the USB: exFAT/FAT drives break venv symlinks.
+python3 -m venv "$VENV"
+source "$VENV/bin/activate"
+pip install -r ~/llama.cpp/requirements.txt
+
+# ── 5. build llama.cpp (llama-quantize is NOT a pip package) ────────────
 cmake -S ~/llama.cpp -B ~/llama.cpp/build -DGGML_METAL=ON -DLLAMA_CURL=ON
-cmake --build ~/llama.cpp/build --config Release -j   # binaries in ~/llama.cpp/build/bin/
+cmake --build ~/llama.cpp/build --config Release -j
 
-# 3. convert BF16 -> GGUF F16:
+# ── 6. convert BF16 → F16 GGUF (~620 GB out, 1-3 h, disk-bound) ────────
 python3 ~/llama.cpp/convert_hf_to_gguf.py \
   "$WORK/bf16/zai-org__${MODEL}" \
-  --outfile "$WORK/${MODEL}-F16.gguf" --outtype f16
+  --outfile "$WORK/${MODEL}-F16.gguf" \
+  --outtype f16
 
-# 4. quantize F16 -> Q4_K_XL:
+# ── 7. quantize (each level reads the F16, writes its OWN file) ────────
 ~/llama.cpp/build/bin/llama-quantize \
   "$WORK/${MODEL}-F16.gguf" "$WORK/${MODEL}-Q4_K_XL.gguf" Q4_K_XL
-
-# 5. quantize F16 -> IQ2_XXS (NOTE: distinct output name — an earlier draft of
-#    this command accidentally targeted the Q4_K_XL file and would clobber it):
 ~/llama.cpp/build/bin/llama-quantize \
   "$WORK/${MODEL}-F16.gguf" "$WORK/${MODEL}-IQ2_XXS.gguf" IQ2_XXS
+
+# ── 8. verify + cleanup ──────────────────────────────────────────────
+ls -lh "$WORK"
+rm -rf "$WORK/bf16"
+deactivate
+```
+
+Notes:
+- Step 4's venv is one-time: future sessions just `source "$VENV/bin/activate"`
+  before step 6.
+- If `cmake --build` complains about curl: add `-DLLAMA_CURL=OFF` (only
+  llama-server's network layer uses it; quantize does not).
+- Or skip ALL of this and let the script do it (it creates the venv, picks
+  7z/7zz, checks disk space): `./quantize-glm.sh --model flash --type Q4_K_XL`.
 
 # 6. cleanup (only after both quants load in llama-server):
 rm -rf "$WORK/bf16"            # frees ~620 GB
@@ -483,6 +505,32 @@ datacenter host appears. NOTE: a cancelled `backup-hf-model.sh` run leaves
 partial files in `hf-archive/files/<repo-slug>/` — rerun the same command to
 resume, or delete that staging dir to reclaim the space.
 
+#### The curated archive kit (every USEFUL variant, one command each)
+
+```sh
+# ═══ tier 1 — DIY sources (full quality; derive any quant yourself) ═════
+./backup-hf-model.sh mrfakename/GLM-5.3-Flash-abliterated                 # ~330 GB — Flash DIY source (FP8→F16 convert)
+./backup-hf-model.sh audnai/penclaw-GLM-5.3-abliterated --include '^iter12/'   # ~756 GB — 5.3-full DIY source (one iteration)
+
+# ═══ tier 2 — ready-made Flash GGUF ladders (extract → serve) ════════
+./backup-hf-model.sh huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF --include '^UD-IQ2_XXS/'   # ~102 GB — M3 Pro tier
+./backup-hf-model.sh huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF      # ~1.56 TB — full 10-level ladder
+./backup-hf-model.sh orcarouter/GLM-5.3-Flash-Uncensored-GGUF              # ~1.07 TB — standard ladder Q2_K→Q8_0
+./backup-hf-model.sh alesha-pro/GLM-5.3-Flash-abliterated-Maya-M-GGUF      # ~117 GB — single-file tier
+./backup-hf-model.sh mrfakename/GLM-5.3-Flash-abliterated-GGUF             # ~652 GB — Q8_0 341 + UD-Q4_K_XL 200 + UD-Q2_K_XL 109
+
+# ═══ tier 3 — the flagship 5.3-full, uncensored ═══════════════════════
+./backup-hf-model.sh huihui-ai/Huihui-GLM-5.3-abliterated-GGUF             # ~325 GB — IQ1_S 217 + Q2-patch 109
+
+# ═══ skipped (not llama.cpp — FP8/NVFP4 need vLLM/TensorRT hosts) ═════
+# orcarouter/…-FP8, dealignai/…-FP8, MoonMath-ai/…-NVFP4, dealignai/…-NVFP4,
+# dealignai/GLM-5.3-Flash-ABLITERATED-NVFP4 — see the catalog table above
+```
+
+Kit sizes: **minimal** (tier 1 + huihui slim) ≈ 1.2 TB; **complete** (everything
+above) ≈ 5.2 TB. NAS has 16 T — no pressure. Serving speeds per level are the
+base model's (abliteration ≈ zero speed cost).
+
 **Quantize it further?** No — it's already a full quant ladder; re-quantizing
 a quantized GGUF is pointless. If you want YOUR OWN abliteration levels: do
 the DIY ablation on the BF16 upstream (2f-b), convert (2b), quantize (2d).
@@ -509,8 +557,141 @@ BC-250. Sizes are calculated from the model's parameter count; processing
 times from the measured 40-90 MB/s (k-quant) / 25-60 MB/s (i-quant)
 throughput anchors; serving speeds from the ladder table per chip.
 
-## Step 3 — Launch the server (LAN-visible)
+### 2i. Install (serve) a variant straight from the archives
 
+The NAS archives are self-sufficient: extract on any machine, run. Two paths:
+
+**A. Ready-made GGUF quant archives → serve (no python, no build):**
+```sh
+# find the archive's exact name (they carry a date stamp):
+ls /Volumes/PrimeDataPool/FileSrvData/Ai/hf-archive/7z/ | grep -i huihui
+
+WORK="$HOME/models/glm"          # local disk — NOT the NAS, NOT exFAT USB
+mkdir -p "$WORK/abliterated" && cd "$WORK/abliterated"
+7z x -y "/Volumes/PrimeDataPool/FileSrvData/Ai/hf-archive/7z/huihui-ai__Huihui-GLM-5.3-Flash-abliterated-GGUF_<DATE>.7z.001"
+
+# locate the first shard (robust against staging-layout differences):
+find . -name "*-00001-of-*.gguf"
+
+llama-server \
+  -m "$(find . -name '*-00001-of-*.gguf' | head -1)" \
+  --host 0.0.0.0 --port 8080 -c 8192 --jinja --api-key "<key>"
+```
+llama.cpp finds the remaining shards automatically. Same flow works for the
+orcarouter / alesha-pro / huihui-5.3 archives.
+
+**B. DIY-source (safetensors) archives → convert → quantize → serve:**
+```sh
+WORK="$USB/models/glm"
+mkdir -p "$WORK/bf16/mrfakename" && cd "$WORK/bf16/mrfakename"
+7z x -y "/Volumes/PrimeDataPool/FileSrvData/Ai/hf-archive/7z/mrfakename__GLM-5.3-Flash-abliterated_<DATE>.7z.001"
+
+source "$HOME/llama.cpp-venv/bin/activate"   # venv from 2b (one-time creation there)
+python3 ~/llama.cpp/convert_hf_to_gguf.py \
+  "$WORK/bf16/mrfakename" \
+  --outfile "$WORK/GLM-5.3-Flash-abliterated-F16.gguf" --outtype f16
+
+~/llama.cpp/build/bin/llama-quantize \
+  "$WORK/GLM-5.3-Flash-abliterated-F16.gguf" \
+  "$WORK/GLM-5.3-Flash-abliterated-IQ2_XXS.gguf" IQ2_XXS
+# …then serve as in PART 1 / PART 1B / path A above
+```
+Note: mrfakename's upstream is FP8 — the converter upcasts to F16 (≈620 GB
+out). On the BC-250 the same flow works with `/mnt/primedatapool` (the
+1 TB-SSD tier in PART 2 serves IQ2_XXS from local NVMe).
+
+### 2j. Install from the internet (no archive) + the two-agent test
+
+Every variant can skip the NAS entirely: download straight from HF onto the
+Mac, serve, and test from a local AND a network agent.
+
+**Install the HF CLI (once, in the 2b venv):**
+```sh
+source "$HOME/llama.cpp-venv/bin/activate"
+pip install -U "huggingface_hub[cli]"
+```
+
+**Per-variant install (internet → Mac):**
+
+| Variant | Install command (from `~/models/glm`) | Size | M3 Pro est. |
+|---|---|---|---|
+| huihui UD-IQ2_XXS | `hf download huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF --include "UD-IQ2_XXS/*" --local-dir huihui` | 102 GB | 1.5-4 t/s |
+| huihui full ladder | same, no `--include` | 1.56 TB | per level |
+| orcarouter Q4_K_M | `hf download orcarouter/GLM-5.3-Flash-Uncensored-GGUF --include "Q4_K_M/*" --local-dir orcarouter` | 193 GB | ~0.4-0.9 t/s |
+| alesha-pro Maya-M | `hf download alesha-pro/GLM-5.3-Flash-abliterated-Maya-M-GGUF --local-dir maya-m` | 117 GB | ~1.5-4 t/s |
+| mrfakename UD-Q4_K_XL | `hf download mrfakename/GLM-5.3-Flash-abliterated-GGUF --include "UD-Q4_K_XL/*" --local-dir mrfakename-gguf` | 200 GB | ~0.4-0.9 t/s |
+| mrfakename DIY source | `hf download mrfakename/GLM-5.3-Flash-abliterated --local-dir mrfakename-src` | 330 GB | convert first (2b) |
+| huihui 5.3-full Q2 | `hf download huihui-ai/Huihui-GLM-5.3-abliterated-GGUF --include "patch-unsloth-Q2/*" --local-dir glm53-abl` | 109 GB | flagship, slow streaming |
+
+**Serve (universal — add `--alias` so agents get a clean model id):**
+```sh
+llama-server \
+  -m ~/models/glm/huihui/UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00001-of-00004.gguf \
+  --alias glm-5.3-flash-abliterated \
+  --host 0.0.0.0 --port 8080 -c 8192 --jinja \
+  --api-key "<choose-a-key>"
+```
+(Adjust `-m` per the table; `--alias` to match. macOS will prompt to allow
+incoming connections — accept.)
+
+**The two-agent test procedure (run it once per variant):**
+
+```sh
+# ── T1. server alive (on the Mac) ────────────────────────────────────────
+curl -s http://localhost:8080/health
+# expect: {"status":"ok"}
+
+# ── T2. local chat, non-streaming + timing ──────────────────────────────
+time curl -s http://localhost:8080/v1/chat/completions \
+  -H "Content-Type: application/json" -H "Authorization: Bearer <key>" \
+  -d '{"model":"glm-5.3-flash-abliterated","messages":[{"role":"user","content":"Two sentences about the moon."}]}'
+# expect: JSON with a completion; the server log prints eval-time/t/s —
+# compare against the ladder estimate for the level you chose
+
+# ── T3. local streaming (what agents actually use) ──────────────────────
+curl -sN http://localhost:8080/v1/chat/completions \
+  -H "Content-Type: application/json" -H "Authorization: Bearer <key>" \
+  -d '{"model":"glm-5.3-flash-abliterated","stream":true,"messages":[{"role":"user","content":"Count to five."}]}'
+# expect: a burst of `data: {…}` chunks ending with `data: [DONE]`
+
+# ── T4. network client (from the BC-250 or any LAN machine) ─────────────
+curl -s http://<mac-ip>:8080/v1/models -H "Authorization: Bearer <key>"
+curl -s http://<mac-ip>:8080/v1/chat/completions \
+  -H "Content-Type: application/json" -H "Authorization: Bearer <key>" \
+  -d '{"model":"glm-5.3-flash-abliterated","messages":[{"role":"user","content":"Say hi from the network."}]}'
+
+# ── T5a. LOCAL AGENT (Pi on the same Mac) ─────────────────────────────
+# ~/.pi/agent/models.json — create or merge:
+# {
+#   "$schema": "https://pi.dev/schemas/models.schema.json",
+#   "providers": {
+#     "glm-local": {
+#       "baseUrl": "http://localhost:8080/v1",
+#       "api": "openai-completions",
+#       "apiKey": "<key>",
+#       "models": [ { "id": "glm-5.3-flash-abliterated" } ]
+#     }
+#   }
+# }
+# then:
+pi --model glm-local/glm-5.3-flash-abliterated
+# prompt it: 'What are you, in one sentence, then list three uses for yourself.'
+# PASS = coherent reply + tokens streaming (watch llama-server's log tick)
+
+# ── T5b. NETWORK AGENT (Pi on another machine — e.g. the BC-250) ────────
+# same models.json, but baseUrl points at the Mac:
+#   "baseUrl": "http://<mac-ip>:8080/v1"
+# then: pi --model glm-local/glm-5.3-flash-abliterated — same prompt.
+# PASS = same as T5a over the LAN. Non-Pi agents: any OpenAI-compatible
+# client with OPENAI_BASE_URL=http://<mac-ip>:8080/v1 + OPENAI_API_KEY=<key>.
+```
+
+**Pass criteria (record per variant in a test log):** T1-T4 return clean
+JSON; T5a/T5b complete a multi-sentence reply without truncation; measured
+t/s within ~2× of the ladder estimate (outside that → the model is on the
+wrong disk, or macOS paged it out — check Activity Manager's memory table).
+
+## Step 3 — Launch the server (LAN-visible)
 **Commands:**
 ```sh
 llama-server \
