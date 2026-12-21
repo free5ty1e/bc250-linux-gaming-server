@@ -436,10 +436,14 @@ slim a multi-level repo to one quant:
 
 ```sh
 # ═══ FULL-QUALITY SOURCES — the ones you derive everything else from ═══
-# Flash abliterated, BF16 safetensors (~330 GB, 62 shards + the abliteration
+# Flash abliterated, safetensors (~330 GB, 62 shards + the abliteration
 # edit artifacts). THE DIY source for Flash: convert (2b) then quantize ANY
 # level (2d) forever:
 ./backup-hf-model.sh mrfakename/GLM-5.3-Flash-abliterated
+#   NOTE: these are FP8 (e4m3 dynamic) safetensors — zai-org's standard release
+#   format, which is what mrfakename abliterated (no public BF16 abliterated
+#   Flash exists). convert_hf_to_gguf.py upcasts FP8 → F16 (≈620 GB out);
+#   derived quants inherit FP8-precision lineage — near-lossless in practice.
 
 # 5.3-full abliterated, BF16 safetensors (3 ablation iterations, ~756 GB each).
 # Slim option: archive ONE iteration (~756 GB) with --include, e.g.:
