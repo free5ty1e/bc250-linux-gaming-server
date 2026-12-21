@@ -405,7 +405,79 @@ llama-server -m ~/models/glm/abliterated/UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-000
 ./backup-hf-model.sh huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF
 # GGUF repos are supported (see the script header); --stage-dir moves the
 # download intermediate to a USB disk; --vol 50 is the default volume size
+# SLIM VARIANT — archive one level only (~102 GB instead of 1.56 TB):
+#   ./backup-hf-model.sh huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF \
+#     --include '^UD-IQ2_XXS/'
 ```
+
+#### The full abliterated/uncensored catalog (verified on HF, 2026-12-21)
+
+Every currently-known GLM-5.3-family uncensored variant, with measured sizes.
+All are archivable with `backup-hf-model.sh <repo>` (GGUF and safetensors
+repos alike). Serving speed per level = the base model's ladder table (2f)
+— abliteration costs a few % quality, ~zero speed.
+
+| Repo | Base | Format | Total | Levels inside | For us |
+|---|---|---|---|---|---|
+| `huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF` | Flash | GGUF (UD ladder) | 1.56 TB | IQ1_M→Q6_K_XL, 10 levels (table above) | **ready-to-serve**, best per-bit |
+| `mrfakename/GLM-5.3-Flash-abliterated` | Flash | **safetensors BF16** (62 shards) | ~330 GB | full F16 weights + `abliteration-edit.npz` | **DIY re-quant ANY level** (2b→2d) |
+| `orcarouter/GLM-5.3-Flash-Uncensored-GGUF` | Flash | GGUF | 1.07 TB | Q2_K 117 G, Q3_K_M 153 G, Q4_K_M 193 G, Q6_K 263 G, Q8_0 341 G | standard-ladder alternative |
+| `alesha-pro/GLM-5.3-Flash-abliterated-Maya-M-GGUF` | Flash | GGUF | 117 GB | single Maya-M dynamic (~116 G) | smallest practical one-file tier |
+| `huihui-ai/Huihui-GLM-5.3-abliterated-GGUF` | **5.3 full (~700 B)** | GGUF | 325 GB | UD-IQ1_S 217 G, patch-unsloth-Q2 109 G | flagship, uncensored, tiny levels |
+| `audnai/penclaw-GLM-5.3-abliterated` | **5.3 full** | safetensors (3 ablation iterations) | 3.77 TB | iter4/iter11/iter12, ~756 G each | 5.3 DIY source weights |
+| `orcarouter/GLM-5.3-Flash-Uncensored-FP8` | Flash | FP8 | 328 GB | single | ✗ vLLM only — not llama.cpp |
+| `dealignai/GLM-5.3-UNCENSORED-FP8` | 5.3 full | FP8 | 756 GB | single | ✗ vLLM only |
+| `MoonMath-ai/GLM-5.3-Uncensored-NVFP4` | 5.3 full | NVFP4 | 464 GB | single | ✗ NVIDIA stack only |
+| `dealignai/GLM-5.3-UNCENSORED-NVFP4` | 5.3 full | NVFP4 | 465 GB | single | ✗ NVIDIA stack only |
+
+**Archival commands — ONE PER VARIANT (run on the BC-250; NAS has 16 T free).**
+By default `backup-hf-model.sh` downloads a WHOLE repo — use `--include` to
+slim a multi-level repo to one quant:
+
+```sh
+# ═══ FULL-QUALITY SOURCES — the ones you derive everything else from ═══
+# Flash abliterated, BF16 safetensors (~330 GB, 62 shards + the abliteration
+# edit artifacts). THE DIY source for Flash: convert (2b) then quantize ANY
+# level (2d) forever:
+./backup-hf-model.sh mrfakename/GLM-5.3-Flash-abliterated
+
+# 5.3-full abliterated, BF16 safetensors (3 ablation iterations, ~756 GB each).
+# Slim option: archive ONE iteration (~756 GB) with --include, e.g.:
+#   ./backup-hf-model.sh audnai/penclaw-GLM-5.3-abliterated --include '^iter12/'
+# or all three (~3.77 TB):
+./backup-hf-model.sh audnai/penclaw-GLM-5.3-abliterated
+
+# ═══ READY-MADE QUANTS — serve as-is, no conversion ═══
+# huihui Flash, full UD ladder, ALL 10 levels (~1.56 TB):
+./backup-hf-model.sh huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF
+# …or ONE level only (e.g. the M3 Pro tier, ~102 GB):
+./backup-hf-model.sh huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF --include '^UD-IQ2_XXS/'
+# …or several: --include '^(UD-IQ2_XXS|UD-Q4_K_XL)/'
+
+# orcarouter Flash, standard ladder (~1.07 TB: Q2_K 117, Q3_K_M 153, Q4_K_M 193,
+# Q6_K 263, Q8_0 341):
+./backup-hf-model.sh orcarouter/GLM-5.3-Flash-Uncensored-GGUF
+
+# alesha-pro Flash, single Maya-M dynamic file (~117 GB):
+./backup-hf-model.sh alesha-pro/GLM-5.3-Flash-abliterated-Maya-M-GGUF
+
+# huihui 5.3-FULL (the ~700 B flagship, uncensored; IQ1_S 217 G + Q2-patch 109 G):
+./backup-hf-model.sh huihui-ai/Huihui-GLM-5.3-abliterated-GGUF
+
+# ═══ vLLM/DATACENTER FORMATS — not llama.cpp; archive only if a GPU host appears ═══
+./backup-hf-model.sh orcarouter/GLM-5.3-Flash-Uncensored-FP8                     # 328 GB
+./backup-hf-model.sh dealignai/GLM-5.3-UNCENSORED-FP8                            # 756 GB (5.3 full)
+./backup-hf-model.sh MoonMath-ai/GLM-5.3-Uncensored-NVFP4                        # 464 GB (5.3 full)
+./backup-hf-model.sh dealignai/GLM-5.3-UNCENSORED-NVFP4                          # 465 GB (5.3 full)
+```
+
+**Recommendation for this fleet:** archive `mrfakename/GLM-5.3-Flash-abliterated`
+(~330 GB — the DIY source: convert once with 2b, then quantize ANY level with
+2d, forever) **plus** the huihui `UD-IQ2_XXS` slim slice (102 GB — instant
+ready-to-serve tier for the M3 Pro). Skip the FP8/NVFP4 repos unless a vLLM
+datacenter host appears. NOTE: a cancelled `backup-hf-model.sh` run leaves
+partial files in `hf-archive/files/<repo-slug>/` — rerun the same command to
+resume, or delete that staging dir to reclaim the space.
 
 **Quantize it further?** No — it's already a full quant ladder; re-quantizing
 a quantized GGUF is pointless. If you want YOUR OWN abliteration levels: do
