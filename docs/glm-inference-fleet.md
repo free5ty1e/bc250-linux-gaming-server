@@ -29,6 +29,35 @@ plus an on-demand fallback on the BC-250 for when the Macs are asleep.
 token at Q4 — the 64 GB page cache keeps hot experts resident; the SSD supplies
 the rest. That is why bigger quants trade speed for quality.)
 
+### The quantization ladder — what every level means
+
+All sizes are for GLM-5.3-Flash (320B total). Everything below F16 is
+byte-approximate (params × bits-per-weight ÷ 8, plus embedding/output layers).
+
+| Level | Size | vs F16 quality | M2 Max est. speed* | One-line meaning |
+|---|---|---|---|---|
+| **BF16 / F16** | ~620 GB | reference | n/a (too big) | full precision — the archival/quantize source |
+| **Q8_0** | ~330 GB | virtually lossless | ~0.3-0.5 t/s | 8-bit blocks; indistinguishable in practice |
+| **Q6_K** | ~260 GB | near-lossless | ~0.4-0.7 t/s | 6-bit k-quant; safest "can't tell" drop |
+| **Q5_K_XL** | ~225 GB | excellent | ~0.5-1.0 t/s | 5-bit XL (extra bits on attention/shared layers) |
+| **Q4_K_XL** | ~192 GB | very good | ~0.7-1.5 t/s | 4-bit XL — the quality/speed sweet spot here |
+| **IQ4_XS** | ~178 GB | very good | ~1-1.7 t/s | 4-bit i-quant; needs an imatrix for best results |
+| **Q3_K_XL** | ~155 GB | noticeable loss | ~1-2 t/s | 3-bit XL; degradation begins |
+| **IQ2_XXS** | ~100 GB | heavy loss | ~2-4 t/s | 2-bit i-quant; chatty-use tier — **imatrix strongly recommended** |
+| **IQ1_S/M** | ~75-85 GB | severe | ~3-5 t/s | experimental; experts get damaged — not recommended |
+
+\* ESTIMATES — streaming tier; measure before trusting. Higher accuracy = more
+bytes read per token = slower. **Answer to "anything above Q4?": Q5_K_XL,
+Q6_K, Q8_0, then F16 — each step up is more accurate and proportionally
+slower on the streaming tier.**
+
+**Decoding the naming:** `Q` = k-quant (classic block quantization);
+`IQ` = importance-matrix i-quant (finer non-grid levels — needs an imatrix
+file to reach rated quality, see 2d); `_M/_S/_XL` = medium/small/extra-large
+bit mixes within a family (XL spends extra bits on attention + shared
+experts); `UD-` prefixes on Hugging Face = Unsloth Dynamic (per-layer bit
+allocation — often the best quality-per-GB at a given size).
+
 ## Step 1 — Install llama.cpp on the Mac
 
 **Commands:**
@@ -80,43 +109,70 @@ curl -fL -C - -o UD-Q4_K_XL-00001-of-000NN.gguf \
 ### 2b. Self-quantize from YOUR archival copy (fully self-sufficient)
 
 Your NAS already holds the BF16 upstream:
-`FileSrvData/Ai/hf-archive/7z/zai-org__GLM-5.3-Flash_*.7z` (7 volumes, 306 GB).
+`FileSrvData/Ai/hf-archive/7z/zai-org__GLM-5.3-Flash_*.7z` (7 volumes, 306 GB
+compressed → ~620 GB extracted).
 
-**Commands** (on the Mac; needs ~750 GB free during conversion — use an
-external SSD if the internal disk is tight):
+**Commands** (worked example: Mac + external USB scratch drive — edit the
+three variables at the top for any other setup):
 ```sh
+# ── edit these for your setup ─────────────────────────────────────────────
+NAS="/Volumes/PrimeDataPool"          # FileServer SMB mount on the Mac
+USB="/Volumes/MacScratch1"             # external USB scratch drive
+MODEL="GLM-5.3-Flash"                  # model family to process
+ARCHIVE="$NAS/FileSrvData/Ai/hf-archive/7z/zai-org__${MODEL}_20261210.7z.001"
+WORK="$USB/models/glm"                 # the .001 name pulls the whole 7-volume set
+# ──────────────────────────────────────────────────────────────────────────
+# Space plan for $USB (staged, cleanup built in):
+#   peak during conversion ~1.25 TB (bf16 extract 620 + F16 620)
+#   after step 6 cleanup  ~292 GB (both quants kept: 192 + 100)
+
 # 1. extract the BF16 upstream from your archive
-mkdir -p ~/models/glm/bf16 && cd ~/models/glm/bf16
-7z x -y "/Volumes/<NAS>/FileSrvData/Ai/hf-archive/7z/zai-org__GLM-5.3-Flash_20261210.7z.001"   # all 7 volumes
-#    -> zai-org__GLM-5.3-Flash/ (62 safetensors + config + tokenizer)
+mkdir -p "$WORK/bf16" && cd "$WORK/bf16"
+7z x -y "$ARCHIVE"   # extracts zai-org__GLM-5.3-Flash/ (62 safetensors + config + tokenizer)
 
-# 2. convert BF16 -> GGUF F16 (llama.cpp script; needs python3 + the repo):
-git clone https://github.com/ggml-org/llama.cpp ~/llama.cpp
+# 2. build llama.cpp (llama-quantize is NOT in the pip package — you must build):
+git clone https://github.com/ggml-org/llama.cpp ~/llama.cpp || (cd ~/llama.cpp && git pull)
 pip3 install -r ~/llama.cpp/requirements.txt
-python3 ~/llama.cpp/convert_hf_to_gguf.py \
-  ~/models/glm/bf16/zai-org__GLM-5.3-Flash \
-  --outfile ~/models/glm/Flash-F16.gguf --outtype f16
+cmake -S ~/llama.cpp -B ~/llama.cpp/build -DGGML_METAL=ON -DLLAMA_CURL=ON
+cmake --build ~/llama.cpp/build --config Release -j   # binaries in ~/llama.cpp/build/bin/
 
-# 3. quantize F16 -> Q4_K_XL
+# 3. convert BF16 -> GGUF F16:
+python3 ~/llama.cpp/convert_hf_to_gguf.py \
+  "$WORK/bf16/zai-org__${MODEL}" \
+  --outfile "$WORK/${MODEL}-F16.gguf" --outtype f16
+
+# 4. quantize F16 -> Q4_K_XL:
 ~/llama.cpp/build/bin/llama-quantize \
-  ~/models/glm/Flash-F16.gguf ~/models/glm/Flash-Q4_K_XL.gguf Q4_K_XL
+  "$WORK/${MODEL}-F16.gguf" "$WORK/${MODEL}-Q4_K_XL.gguf" Q4_K_XL
+
+# 5. quantize F16 -> IQ2_XXS (NOTE: distinct output name — an earlier draft of
+#    this command accidentally targeted the Q4_K_XL file and would clobber it):
+~/llama.cpp/build/bin/llama-quantize \
+  "$WORK/${MODEL}-F16.gguf" "$WORK/${MODEL}-IQ2_XXS.gguf" IQ2_XXS
+
+# 6. cleanup (only after both quants load in llama-server):
+rm -rf "$WORK/bf16"            # frees ~620 GB
+# rm "$WORK/${MODEL}-F16.gguf" # optionally free another ~620 GB (re-derivable
+#                              # from the NAS archive; keep if you plan more levels)
 ```
 
 **Expected:**
-- 7z extraction: ~306 GB, 10-30 min (NAS → Mac at gigabit).
+- 7z extraction: **~620 GB on disk** (the 306 GB archive is compressed),
+  20-60 min at gigabit.
 - `convert_hf_to_gguf.py`: reads 62 shards, writes one ~620 GB F16 GGUF —
   **1-3 h** (disk-bound), needs ~620 GB free for the output.
-- `llama-quantize` F16 → Q4_K_XL: ~320 B → ~192 GB output, **30-90 min**,
-  needs ~192 GB more free (or output to an external drive).
+- `llama-quantize` F16 → Q4_K_XL: **30-90 min**; → IQ2_XXS similar.
+- IQ2_XXS without an imatrix still works but loses noticeably more quality —
+  see 2d for the one-time imatrix pass if you care about the chatty tier.
 
 **Troubleshooting:**
 - `Killed: 9` during conversion → macOS memory pressure; close apps, or run the
   conversion in chunks (convert_hf_to_gguf streams, but keep ~100 GB free).
 - convert script errors on the architecture → your llama.cpp is old; pull latest
   (`git pull`, glm5next support merged 2026-08).
-- Disk pressure → do the F16 conversion on an external 2 TB SSD, quantize from
-  there, delete the F16 file after quantizing.
-- **Shortcut:** skip steps 2-3 and just download 2a — the self-quantize path is
+- Disk pressure → the staged order above exists precisely for this; quantize
+  IQ2_XXS *before* deleting anything.
+- **Shortcut:** skip steps 2-5 and just download 2a — the self-quantize path is
   for independence from Hugging Face (the whole point of the preservation copy).
 
 ### 2c. Copy from the BC-250/NAS (what you already preserved)
@@ -126,6 +182,102 @@ python3 ~/llama.cpp/convert_hf_to_gguf.py \
 # preserved); instead copy the extracted BF16 upstream is the 2b path above.
 # (The NAS files/ staging holds the BF16 upstream; 7z/ holds the archives.)
 ```
+
+### 2d. Quantize ANY level (the ladder, parameterized)
+
+One convert (2b step 3) feeds every level — each level is a single
+`llama-quantize` call from the same F16 file:
+
+```sh
+WORK="$USB/models/glm"; MODEL="GLM-5.3-Flash"   # same variables as 2b
+for TYPE in Q8_0 Q6_K Q5_K_XL Q4_K_XL IQ4_XS Q3_K_XL IQ2_XXS; do
+  ~/llama.cpp/build/bin/llama-quantize \
+    "$WORK/${MODEL}-F16.gguf" "$WORK/${MODEL}-${TYPE}.gguf" "$TYPE"
+done
+```
+
+Notes:
+- Each output ≈ the ladder sizes above; check `df -h "$USB"` between runs.
+- **IQ4_XS and IQ2_XXS reach their rated quality only with an imatrix**
+  (a small calibration file of activation statistics):
+  ```sh
+  # one-time, ~1-3 h on the Mac (it streams the F16 model like serving does).
+  # calibration text: a few MB of representative prose/code (wiki dump, docs,
+  # chat logs). Then:
+  ~/llama.cpp/build/bin/llama-imatrix \
+    -m "$WORK/${MODEL}-F16.gguf" -f "$WORK/calib.txt" -o "$WORK/imatrix-${MODEL}.gguf"
+  # quantize with it:
+  ~/llama.cpp/build/bin/llama-quantize --imatrix "$WORK/imatrix-${MODEL}.gguf" \
+    "$WORK/${MODEL}-F16.gguf" "$WORK/${MODEL}-IQ2_XXS.gguf" IQ2_XXS
+  ```
+- Q4_K_XL and Q8_0/Q6_K/Q5_K_XL don't need an imatrix.
+
+### 2e. When the NEXT GLM drops (5.4 and beyond): archive + quantize workflow
+
+As of 2026-12-20 the zai-org GLM line tops out at **5.3 / 5.3-Flash** (no 5.4
+yet). The pipeline is model-agnostic — when 5.4 (or 5.4-Flash) lands, the same
+three stages apply:
+
+```sh
+# 1. DOWNLOAD the full-quality upstream from HF (the BF16 repo — zai-org ships
+#    <model>-BF16 repos alongside the FP8 ones; grab the BF16):
+pip3 install -U "huggingface_hub[cli]"
+hf download zai-org/GLM-5.4-BF16 --local-dir "$WORK/zai-org__GLM-5.4"
+#    (5.3 worked example: zai-org/GLM-5.3-Flash-BF16 — already archived on the NAS)
+
+# 2. ARCHIVE it to the NAS with the preservation script (on the BC-250):
+#    ./backup-hf-model.sh <hf-repo-id>   # 7z volumes → FileSrvData/Ai/hf-archive/{files,7z}/
+#    (idempotent, .tmp-rename safe, outage-tolerant — see docs/disaster-recovery.md)
+
+# 3. QUANTIZE: the 2b pipeline verbatim — just update MODEL= and the ARCHIVE=
+#    name for the new family. The ladder sizes shift with the new model's
+#    param count: recompute as params × bpw ÷ 8.
+```
+
+That's the whole preservation story: upstream BF16 → NAS archive → F16 GGUF →
+any ladder level, forever, no HF dependency.
+
+### 2f. Uncensored variants ("abliteration")
+
+Three approaches, easiest first:
+
+**(a) Download pre-abliterated community quants — recommended.** huihui-ai
+(the canonical abliteration org) already published dynamic quants of both
+models; download exactly like 2a and serve identically (Step 3):
+- `huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF` — full UD ladder:
+  UD-IQ1_M, UD-IQ1_S, **UD-IQ2_XXS (~102 GB)**, UD-IQ3_XXS, … up through Q4+
+- `huihui-ai/Huihui-GLM-5.3-abliterated-GGUF` — the 5.3 full model
+- also: `mrfakename/GLM-5.3-Flash-abliterated`
+
+```sh
+# worked example (M3 Pro tier — see PART 1B):
+mkdir -p ~/models/glm && cd ~/models/glm
+hf download huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF \
+  --include "UD-IQ2_XXS/*" --local-dir .
+```
+
+**(b) DIY abliteration — how it works.** Fine-tune-free "de-refusal":
+1. Run the model on matched prompt pairs (harmful vs harmless, same shape)
+   and record per-layer mean activations; the mean difference isolates a
+   **refusal direction** in activation space.
+2. Ablate it: during a short calibration pass, project that direction out of
+   every downstream weight/activation (`w ← w − (d·w/|d|²)d`). Refusals stop
+   triggering; general capability mostly survives (a few % quality loss is
+   normal, verify with a small eval set).
+3. Tooling: transformers-based scripts (e.g. `Sumandora/remove-refusals-with-transformers`)
+   do this on HF weights. **You must then re-convert to GGUF** (2b step 3) and
+   quantize — there is no reliable GGUF-level edit.
+4. **Hardware reality:** GLM-5.3-Flash BF16 is ~620 GB — the ablation pass
+   streams the whole model repeatedly; impractical on 64-128 GB Macs. DIY is
+   feasible for GLM-4.5-Air-scale models (~120 GB BF16). For Flash, use the
+   community weights from (a) — they already did the surgery.
+
+**(c) The soft path — no weights touched.** llama-server takes a system
+prompt; a strong persona/`--system-prompt-file` changes refusal behavior
+substantially (model-dependent, reversible, zero risk). Try this first before
+any weight surgery.
+
+> Use on your own hardware for lawful purposes; you own the outcomes.
 
 ## Step 3 — Launch the server (LAN-visible)
 
@@ -206,6 +358,45 @@ launchctl load ~/Library/LaunchAgents/com.glm.llamaserver.plist
 `~/llama.cpp/build/bin/`).
 
 ---
+
+# PART 1B — M3 Pro (48 GB): the IQ2_XXS streaming tier
+
+**Can a 48 GB M3 Pro run GLM-5.3-Flash IQ2_XXS (~100 GB)?** Yes — via the same
+SSD-streaming trick as PART 1. The model never fits in RAM; the active 18B
+experts read ~5 GB/token at ~2.2 bpw, macOS pages hot experts, the SSD feeds
+the rest.
+
+**Honest expectations:** cold cache ~1-2 t/s, warm ~2-4 t/s (EST) — somewhat
+below the M2 Max tier (less RAM = less expert cache). Fine for chatty use,
+not for batch work.
+
+**Install:** identical to PART 1 Step 1 (`brew install llama.cpp`, or the
+source build for the newest arch support).
+
+**Run:**
+```sh
+# the model MUST be on local storage (internal SSD or a fast USB SSD ≥1 GB/s
+# — streaming from a network mount collapses to unusable):
+llama-server \
+  -m /Volumes/MacScratch1/models/glm/GLM-5.3-Flash-IQ2_XXS.gguf \
+  --host 0.0.0.0 --port 8080 \
+  -c 8192 \
+  --jinja \
+  --api-key "<choose-a-key>"
+```
+(`-c 8192` context keeps RAM headroom on 48 GB; raise if it fits.)
+
+**Expected:** same startup shape as PART 1 — multi-minute cold warmup, then
+the streaming tier speed above. Verify from another machine exactly as in
+PART 1 Step 4.
+
+**The better daily driver on 48 GB:** a model that fits ENTIRELY in RAM beats
+any streaming tier. GLM-4.5-Air at IQ3_XXS/IQ2_XXS (~35-45 GB) is fully
+resident → ~10-20 t/s. Keep Flash-IQ2_XXS for the "same model on every
+machine" consistency; use resident Air for interactive work.
+
+**Abliterated variant:** identical — point `-m` at the huihui-ai
+`UD-IQ2_XXS` download from 2f(a).
 
 # PART 2 — BC-250: on-demand GLM fallback (1 TB SSD era, dormant until requested)
 
