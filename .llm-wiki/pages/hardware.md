@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-20
 tags: [hardware, bc250, vram, acpi, power]
 ---
 # BC-250 hardware platform
@@ -18,9 +18,9 @@ KDE. Hostname `bc250a` (config.env: BC_HOSTNAME).
   "AMD BC-250 (RADV GFX1013)" with ~15706 MiB.
 
 ## ACPI fix (required on stock BIOS)
-- [[radmin-vpn]]-independent: stock ACPI tables are broken (idle + frequency
+- [radmin-vpn](radmin-vpn.md)-independent: stock ACPI tables are broken (idle + frequency
   scaling). Fixed by initrd ACPI override from the bc250-acpi-fix project
-  ([[storage-and-backups]] carries the cpio in the repo):
+  ([storage-and-backups](storage-and-backups.md) carries the cpio in the repo):
   `/boot/acpi_override.cpio` + `GRUB_EARLY_INITRD_LINUX_CUSTOM="../../acpi_override.cpio"`
   in /etc/default/grub, then `grub2-mkconfig -o /boot/grub2/grub.cfg`.
 - Result: scaling 800 MHz–3.2 GHz works (verify `lscpu` max MHz).
@@ -38,12 +38,12 @@ KDE. Hostname `bc250a` (config.env: BC_HOSTNAME).
 
 ## Power
 - **Idle ~80 W** — hot for an office. Serving Minecraft can move to a ~24 W
-  laptop; see [[minecraft-bedrock]] and the `minecraft-stack.sh` switcher.
-- After any GPU hang: **full power cycle** (unplug AC ~30 s) — see [[gpu-compute]].
+  laptop; see [minecraft-bedrock](minecraft-bedrock.md) and the `minecraft-stack.sh` switcher.
+- After any GPU hang: **full power cycle** (unplug AC ~30 s) — see [gpu-compute](gpu-compute.md).
 
 ## Gotchas
 - Reset reasons surface in `dmesg` ("Previous system reset reason"): a
-  *parity error* means the SoC wedged (see [[gpu-compute]] incident 2026-12-07).
+  *parity error* means the SoC wedged (see [gpu-compute](gpu-compute.md) incident 2026-12-07).
 - GFX1013/Cyan Skillfish is barely-supported silicon: treat heavy Vulkan compute
   as experimental (supervised only).
 
@@ -69,3 +69,14 @@ session end — hand-edits to that file must be timed for when kwin is NOT
 running (e.g., right after a logout), or they get clobbered. The DK2 output
 enable procedure: patch the file → logout (kwin stops) → autologin restarts
 kwin → it reads the patched config → the DK2 output enables.
+
+## DK2 on DP-1 (2026-12-20)
+- DP → HDMI adapter → DK2 control box. EDID manufacturer `3ed2` = "OVR" ✓;
+  kernel modes 1080x1920 (×3) + 1080x948.
+- **The control box needs its AC adapter for the panel to light** — USB alone
+  sustains the LED + EDID controller. A whole day of "dark panel" debugging
+  collapsed once the adapter was plugged in; EDID/modesets had been succeeding
+  all along.
+- The Dec-20 kwin/DRM surgery left DP-1 hotplug (HPD) dead at the driver
+  level — a full power cycle is required to clear it ([gpu-compute](gpu-compute.md)).
+- Deep details live in the dk2-revive repo's wiki (stack page).

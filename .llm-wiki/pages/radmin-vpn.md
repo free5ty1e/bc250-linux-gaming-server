@@ -11,7 +11,7 @@ project patches. **Site values in config.env:** VPN_IP, RADMIN_NETWORK.
 - The tunnel is owned by `RvControlSvc.exe` (started via `rvpn_launcher.exe`).
   The GUI (`RvRvpnGui.exe`) is **only UI** — its exit must never tear the
   tunnel down. That is why the service runs `run.sh --no-ui` (headless):
-  [[gpu-compute]]-style crashes and Radmin's own auto-updater cannot kill it.
+  [gpu-compute](gpu-compute.md)-style crashes and Radmin's own auto-updater cannot kill it.
 - The AppImage probes sudo with `sudo -v/-nv`, which FAILS with a command-list
   NOPASSWD policy → `/usr/local/libexec/radmin-vpn/sudo` shim (on PATH first)
   rewrites those probes into `sudo -n /usr/bin/true` and forwards real commands
@@ -71,6 +71,6 @@ guide §7.7. Manual procedure:
 - NEVER let the in-app updater run inside a live session (caused incidents 1+2).
 
 ## Related
-[[minecraft-bedrock]] (the VPN carries remote clients) · [[gpu-compute]] (don't
-wedge the box while the tunnel matters) · [[storage-and-backups]] (identity is in
+[minecraft-bedrock](minecraft-bedrock.md) (the VPN carries remote clients) · [gpu-compute](gpu-compute.md) (don't
+wedge the box while the tunnel matters) · [storage-and-backups](storage-and-backups.md) (identity is in
 repo-config backups).

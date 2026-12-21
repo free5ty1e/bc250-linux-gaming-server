@@ -8,7 +8,7 @@ server so future agents/humans don't re-derive it.
 1. **Raw sources** (immutable, live elsewhere): `docs/` (setup guide V42+, plan,
    validation reports), `git log` (every change is described), journald, the
    scripts themselves. The wiki links to them; it does not duplicate them.
-2. **This wiki** (`pages/*.md`): agent-written, cross-linked with `[[wikilinks]]`.
+2. **This wiki** (`pages/*.md`): agent-written, cross-linked with `standard markdown links`.
    The agent owns this layer entirely.
 3. **Schema** (this file): conventions + workflows.
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-20
 tags: [glm, models, moe, preservation, inference]
 ---
 # The GLM model family (as it relates to this box)
@@ -51,3 +51,19 @@ the variable — measure with llama.cpp on the M2 Max before drawing conclusions
 `llama-server --host 0.0.0.0` on an M-series Mac → OpenAI-compatible API for the
 whole LAN (BC-250, iMac, RPi consume). BC-250 remains the always-on box: agent
 sessions + VR + servers; inference delegated to the Macs.
+
+## Quantization + serving state (2026-12-20) — canonical doc: `docs/glm-inference-fleet.md`
+- Full quant ladder documented with sizes/speeds (F16 620 G → Q8_0 330 G →
+  Q6_K 260 G → Q5_K_XL 227 G → Q4_K_XL 194 G → IQ4_XS 170 G → Q3_K_XL 152 G →
+  IQ3_XXS 124 G → Q2_K_XL 109 G → IQ2_XXS 96-102 G → IQ1 ~75-98 G).
+- `quantize-glm.sh`: menu-driven model+level pipeline (glm / flash /
+  flash-abliterated), calculated sizes, time + speed estimates per detected
+  hardware, disk-space guards, bash-3.2-safe for the Macs.
+- **Abliterated variant exists**: `huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF`
+  — layers 15-35 only ablated, experts untouched, unsloth-derived UD ladder
+  (UD-IQ2_XXS 102 G … UD-Q6_K_XL 292 G). Archivable with backup-hf-model.sh
+  (GGUF repos supported).
+- GLM-5.4: NOT released as of 2026-12-20 (5.3/5.3-Flash is the line's top);
+  the download→archive→quantize pipeline is model-agnostic and ready.
+- GLM-4.5-Air 68 G Q4_K_M was DELETED from local NVMe (out of the 5.3-only
+  scope; BF16 archives remain on the NAS).

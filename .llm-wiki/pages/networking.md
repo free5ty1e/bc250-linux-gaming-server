@@ -23,7 +23,7 @@ Real Bedrock clients DO discover the servers via port-19132 pings (user
 verified: entry appears only while a server runs), but synthetic RakNet probes
 from this host never got a pong, and 60-90 s passive listens on 8+ UDP ports
 caught no announcements. The discovery mechanism is NOT fully characterized;
-root tcpdump during a client browse would resolve it. See [[minecraft-bedrock]]
+root tcpdump during a client browse would resolve it. See [minecraft-bedrock](minecraft-bedrock.md)
 for the reliable manual-Add path and the `initialconnection-145` mystery.
 
 ## Diagnostics without root

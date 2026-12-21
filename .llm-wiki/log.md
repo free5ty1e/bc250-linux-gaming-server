@@ -8,11 +8,11 @@ backup toolchain map, power management. All content sanitized (public repo).
 
 ## [2026-12-08] ingest | minecraft-stack.sh + backup/restore tooling
 Power switcher (on/off/status incl. VPN + linger) and repo-config 7z backup
-(self-validating). See [[minecraft-bedrock]], [[storage-and-backups]].
+(self-validating). See [minecraft-bedrock](pages/minecraft-bedrock.md), [storage-and-backups](pages/storage-and-backups.md).
 
 ## [2026-12-08] note | Staged work
 - GLM-5.3 / GLM-5.3-Flash archival: scripts ready; BLOCKED on NAS write access
-  (remount needed) — see [[storage-and-backups]].
+  (remount needed) — see [storage-and-backups](pages/storage-and-backups.md).
 - GLM-4.5-Air CPU-only streaming experiment: staged, not run (heat + guardrails).
 - Disk imaging: scripts + docs written; full-disk run awaits user (root).
 - Bedrock system units still enabled (stopping needs sudo) — power note in checklist.
@@ -23,7 +23,7 @@ Power switcher (on/off/status incl. VPN + linger) and repo-config 7z backup
   Not yet drill-tested — run --test first (needs sudo).
 - 5 agent skills (.agents/skills/ + user-level install).
 - GLM model archival staged (backup-glm-models.sh) — BLOCKED on NAS write
-  permission (remount needed), see [[storage-and-backups]].
+  permission (remount needed), see [storage-and-backups](pages/storage-and-backups.md).
 - Power posture: radmin-vpn stopped + disabled, linger off (bedrock units still
   need sudo to stop — in checklist).
 ## [2026-12-09] ingest | Oculus DK2 VR plan (docs/plans/)

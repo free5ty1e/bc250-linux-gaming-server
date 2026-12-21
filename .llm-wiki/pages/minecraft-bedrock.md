@@ -48,7 +48,7 @@ Reports land in `docs/validation/` (sanitized on save).
 
 ## Power
 `./minecraft-stack.sh on|off|status` — toggles both units + Radmin + boot
-autostart + linger (see [[hardware]] for the 80 W rationale, [[radmin-vpn]] for
+autostart + linger (see [hardware](hardware.md) for the 80 W rationale, [radmin-vpn](radmin-vpn.md) for
 what Radmin's inclusion means for remote friends).
 
 ## Gotchas

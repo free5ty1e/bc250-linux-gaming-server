@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-20
 tags: [nas, backup, restore, 7z, models, disk-image]
 ---
 # Storage, NAS, and the backup toolchain
@@ -63,3 +63,20 @@ defaults to the two BF16 repos; `--with-ggufs` adds practical Q4 quants;
   is bigger (growpart + btrfs resize max).
 - Run from a Fedora live ISO for restores. TEST the imaging pipeline with
   `--test` (boot partitions only) before trusting it.
+
+## Disk image #2 (2026-12-20) — VERIFIED, and the cleanup paid off
+- `bc250-disk-images/20261220_132115/`: efi 14 MB + boot 724 MB + root 23 GB +
+  home 18 GB = **~42 GB total** (7z store-mode), every volume `7z t` OK.
+- The Dec-10 checkpoint was 148 GB; the ~150 GB cleanup (GLM-4.5-Air 68 G,
+  swapfile 64 G, Radmin wineprefix 33 G, LM Studio models 8.4 G) shrank the
+  image 3.5×. Old checkpoint + test artifacts deleted after verification.
+- `sgdisk` warning: install **gdisk** (`dnf install gdisk`) before the next
+  image run — the script falls back to an sfdisk table without it.
+- Next: restore drill on the 1 TB upgrade target, then this image becomes the
+  pre-Elite-Dangerous restore point.
+
+## Repo-config backup now captures the DK2/VR state (2026-12-17)
+`backup-repo-config.sh` stages kwinoutputconfig.json, krfb-virtual.service,
+steamvr.vrsettings, plasmalogin.conf, the vr-src build artifacts (OpenHMD
+example, SteamVR-OpenHMD driver), cert-shim, and the Sniper-runtime patched
+libQt5Network + pristine backup (see vr/patch-sniper-qt.sh) before archiving.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-20
 tags: [gpu, vulkan, llama, moe, incident, guardrails]
 ---
 # GPU compute on Cyan Skillfish (Vulkan / llama.cpp)
@@ -16,14 +16,14 @@ tags: [gpu, vulkan, llama, moe, incident, guardrails]
   ("Glm5Next": linear attention + deepseek sparse attention + indexer).
   llama.cpp supports it; unsloth GGUFs exist (IQ1_S 93 GB → IQ2_XXS 102 GB →
   Q4 ~150+ GB). NO quant fits the 27 GB free NVMe → NAS-resident streaming is
-  the planned experiment ([[storage-and-backups]]).
+  the planned experiment ([storage-and-backups](storage-and-backups.md)).
 
 ## THE INCIDENT (2026-12-07 ~22:45) — read before running GPU compute
 `llama-cli` (GLM-4.5-Air, mmap, `--override-tensor exps=CPU`, attention layers on
 GPU) **wedged the SoC**. RDP died; hard reboot followed. Next boot logged
 *"Previous system reset reason: a parity error occurred"*. Recovery required a
 FULL power cycle. Compounding: the reboot activated a half-installed kernel
-([[kernel-and-updates]]) → amdgpu missing → llvmpipe fallback.
+([kernel-and-updates](kernel-and-updates.md)) → amdgpu missing → llvmpipe fallback.
 
 ## Guardrails (adopted after the incident)
 1. Heavy/long Vulkan compute = **supervised only** (human present, `dmesg -w` in
@@ -41,3 +41,36 @@ FULL power cycle. Compounding: the reboot activated a half-installed kernel
 - GLM-5.3-Flash from NAS over gigabit: ~5 GB/token IO → minutes/token; local
   NVMe would be ~10-30x faster but nothing fits. The experiment proves the
   concept, not a daily driver.
+
+## THE 2026-12-20 DISPLAY-SURGERY WEDGES (×2) — read before touching kwin/DRM
+Two hard system wedges in one evening, both from **kwin output manipulation**,
+NOT from GPU compute:
+- Context: trying to make kwin enumerate the DK2 on DP-1 (config patch +
+  restart dances). kwin GL framebuffers went invalid
+  (`GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT`), then the box wedged past SSH.
+- Both resets logged the wedge signature: *"Previous system reset reason
+  [0x40000400]: a parity error occurred"*.
+- Aftermath: the DP-1 hotplug path was left **dead at the driver level** —
+  a physical replug produced ZERO kernel events (amdgpu had logged
+  `Failed to clear hpd(rx) source=3 on init` at boot). Only a full power
+  cycle clears it.
+- Vulkan compute itself was healthy right after reboot (RADV GFX1013 ✓) —
+  the wedge is a DISPLAY-PATH failure mode, distinct from the 12-07 compute
+  wedge. Same reset signature though.
+
+**Rules (absorb into the guardrails):**
+1. NEVER do kwin output surgery on this box (config patching + restart
+   dances). Two wedges is the complete evidence base.
+2. `loginctl terminate-session` CANNOT stop kwin on F45/plasmalogin (session
+   processes live under user@1000.service, outside the session scope).
+3. Raw kills of kwin/`kwin_wayland_wrapper` wedge the stack. The only clean
+   handle is `systemctl --user stop plasma-kwin_wayland.service` — and even a
+   successful stop/start leaves a half-dead session (plasmashell dead, krfb
+   orphaned). A FULL DM restart (`sudo systemctl restart plasmalogin`) or a
+   full power cycle is the reliable teardown.
+4. The DK2 panel does NOT need kwin: SteamVR's compositor takes the display
+   directly via DRM. Leave kwin alone and drive the display from the
+   compositor (see the dk2-revive repo's wiki, stack page).
+5. After ANY hang: full power cycle (off + unplug AC ~30 s) — warm reboots
+   keep the wedge. Then: `lsmod | grep amdgpu` + `vulkaninfo --summary` +
+   `journalctl -k | grep -i "reset reason"`.

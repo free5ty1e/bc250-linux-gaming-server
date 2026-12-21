@@ -7,7 +7,7 @@ tags: [kernel, fedora, grubby, incident, recovery]
 ## The 7.3.8 incident (2026-12-07)
 A kernel update installed 2026-12-05 **never completed**: rpmdb did not know the
 package, the module tree had 2,280 of 4,889 `.ko` files, and **amdgpu was
-entirely absent**. A reboot (forced by a GPU wedge, [[gpu-compute]]) activated
+entirely absent**. A reboot (forced by a GPU wedge, [gpu-compute](gpu-compute.md)) activated
 this half-installed kernel → no GPU driver → simpledrm + llvmpipe fallback
 (low resolution, no GPU telemetry).
 
@@ -18,7 +18,7 @@ this half-installed kernel → no GPU driver → simpledrm + llvmpipe fallback
 - `lsmod | grep amdgpu` empty + only `card0-Unknown-*` (simpledrm) in
   /sys/class/drm = driver missing, not misbehaving.
 - `dmesg` shows "Previous system reset reason" from the PREVIOUS boot —
-  "parity error" = SoC wedge ([[gpu-compute]]).
+  "parity error" = SoC wedge ([gpu-compute](gpu-compute.md)).
 
 ## Recovery (verified sequence — guide §14)
 1. `sudo grubby --set-default /boot/vmlinuz-<known-good>`; power off; **unplug
@@ -33,4 +33,4 @@ this half-installed kernel → no GPU driver → simpledrm + llvmpipe fallback
   boot before relying on the machine (or before leaving it unattended).
 - VRAM args must be present in /proc/cmdline (grubby phase in restore script).
 - Kernel cmdline anchor: `ttm.pages_limit=4194304 ttm.page_pool_size=4194304
-  amdgpu.gttsize=15360` ([[hardware]]).
+  amdgpu.gttsize=15360` ([hardware](hardware.md)).
