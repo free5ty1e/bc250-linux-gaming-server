@@ -13,6 +13,70 @@ plus an on-demand fallback on the BC-250 for when the Macs are asleep.
 > All speeds are ESTIMATES until measured. The BC-250 stays the always-on box
 > (servers, VR, agent sessions); inference is delegated to the Macs over the LAN.
 
+## New here? The 90-second primer
+
+Everything in this document, decoded for someone who has never touched a
+local LLM:
+
+**The model itself**
+- **LLM** — a large language model: a giant pile of learned numbers that
+  predicts the next word. "GLM-5.3-Flash" is Z.ai's model; we run our own
+  copy on our own machines.
+- **Parameters / weights** — those numbers, ~one per "knob". Flash has ~320
+  **billion** of them (320 B).
+- **MoE (mixture of experts)** — instead of using all knobs for every word,
+  a router picks a few specialist "expert" blocks per token. Flash is
+  320 B total but only **18 B active** — that's why a 320 B model can
+  approach the speed of an 18 B one.
+- **Precision (BF16 / F16 / FP8)** — how many bytes per number in the
+  original download: BF16/F16 = 2 bytes ("full" quality, ~620 GB for Flash),
+  FP8 = 1 byte (datacenter format, not our path).
+
+**Quantization (the whole point of the quant ladder)**
+- **Quantization** — shrinking those numbers to fewer bits (4, 3, 2…) so the
+  model fits on normal hardware. Costs a little accuracy, saves a LOT of
+  space. The naming:
+  - `Q` = k-quant (classic blockwise rounding); `IQ` = importance-matrix
+    i-quant (fancier non-grid encoding — needs an **imatrix** to shine)
+  - the number ≈ bits per weight (`Q4` ≈ 4-bit)
+  - suffixes: `_S` small, `_M` medium, `_XL` extra-large (extra bits spent on
+    attention/shared layers — better quality at similar size)
+  - `UD-` on Hugging Face = Unsloth Dynamic (per-layer bit budgeting)
+- **GGUF** — the single-file (or few-shard) container format llama.cpp runs.
+  What `convert_hf_to_gguf.py` produces and what `llama-server` loads.
+- **safetensors / shards** — Hugging Face's weight format (what the BF16 repos
+  ship); "62 shards" = 62 numbered pieces of one model.
+- **imatrix (importance matrix)** — a small statistics file recorded by
+  running the full model over a few MB of representative text; the quantizer
+  uses it to protect the weights that matter most. Essential at 2-bit.
+
+**The tooling**
+- **llama.cpp** — the engine that runs GGUF models locally: `llama-server`
+  (OpenAI-compatible HTTP server), `llama-cli` (one-shot), `llama-quantize`
+  (shrinks F16 → any level), `convert_hf_to_gguf.py` (HF → GGUF),
+  `llama-imatrix` (records the imatrix).
+- **Hugging Face (HF)** — the GitHub of models. `hf download org/repo` pulls
+  a repo; the **HF API** gives exact file sizes (this doc's measured numbers).
+
+**Running one**
+- **t/s (tokens per second)** — generation speed. Reading speed is 5-20×
+  faster; below ~1 t/s feels like slow typing, 10+ feels instant.
+- **Context / `-c 16384`** — how much conversation the model can "see" at
+  once, in **tokens** (~¾ of a word each). Bigger context = more RAM.
+- **Resident vs streaming** — if the quant fits in RAM it runs fully resident
+  (fast). If not, llama.cpp **memory-maps** the file and the OS fetches
+  pieces on demand (the **page cache** keeps hot experts in RAM) — works,
+  but the SSD becomes the speed limit. This is why bigger quants are slower
+  even when they "run".
+- **Unified memory** — Apple Silicon (M1/M2/M3) shares one memory pool
+  between CPU and GPU; a "64 GB Mac" can give most of it to the model.
+
+**The fleet**
+- **NAS / FileServer** — the network storage box (`PrimeDataPool`); holds the
+  full-quality archives. The **BC-250** is the always-on server beside it.
+- **Abliterated / uncensored** — a model with its refusal behavior removed
+  (see 2f/2g for exactly what that means).
+
 ---
 
 # PART 1 — M2 Max / M1 Max: serve the best-quality GLM
@@ -237,9 +301,96 @@ hf download zai-org/GLM-5.4-BF16 --local-dir "$WORK/zai-org__GLM-5.4"
 That's the whole preservation story: upstream BF16 → NAS archive → F16 GGUF →
 any ladder level, forever, no HF dependency.
 
-### 2f. Uncensored variants ("abliteration")
+### 2g. The huihui-ai abliterated GLM-5.3-Flash — deep dive
 
-Three approaches, easiest first:
+**What it is.** `huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF` — an
+uncensored build of GLM-5.3-Flash made with the
+[`remove-refusals-with-transformers`](https://github.com/Sumandora/remove-refusals-with-transformers)
+abliteration technique (the same one explained in 2f-b). Per huihui's model
+card:
+
+- **Only layers 15–35 (0-based) were ablated** — every other layer and **all
+  expert modules are untouched**. That is the MoE-aware, conservative version
+  of the surgery: the refusal circuit lives in those mid layers; the 320 B of
+  expert knowledge is left alone, which is why capability survives so well.
+- The GGUFs are built from `unsloth/GLM-5.3-Flash-GGUF` (so the quantization
+  is Unsloth's dynamic ladder — top-tier quality-per-bit).
+- MIT-licensed; the repo also ships `mmproj-model-bf16.gguf` (the vision
+  projector — Flash is multimodal; load it with `--mmproj` for image input).
+- Requires a recent llama.cpp with `glm5next` support (our Step 1 source
+  build satisfies this; the model card's "use the unsloth PR" note predates
+  the 2026-08 mainline merge).
+
+**What changes in practice:** refusal-style denials on sensitive prompts
+mostly disappear; general capability is close to the base model (a small
+degradation is normal — sanity-check a few workloads you care about); the
+tone can be noticeably more compliant. Huihui's own warnings apply: expect
+sensitive/controversial output, review what it produces, and treat it as a
+research/controlled-use artifact. Lawful use on your own hardware only.
+
+**Measured ladder (from the HF API, 2026-12-20):**
+
+| Level | Size | vs our DIY estimate |
+|---|---|---|
+| UD-IQ1_M | 97.6 GB | — |
+| UD-IQ1_S | 93.1 GB | — |
+| UD-IQ2_XXS | 101.8 GB | ≈ our 96-100 GB ✓ |
+| UD-Q2_K_XL | 108.7 GB | ≈ our 108.8 ✓ |
+| UD-IQ3_XXS | 120.4 GB | ≈ our 124 ✓ |
+| UD-Q3_K_XL | 147.5 GB | ≈ our 152 ✓ |
+| UD-IQ4_XS | 156.8 GB | ≈ our 170 ✓ |
+| UD-Q4_K_XL | 199.7 GB | ≈ our 194 ✓ |
+| UD-Q5_K_XL | 240.3 GB | ≈ our 227 ✓ |
+| UD-Q6_K_XL | 291.8 GB | ≈ our 262+ ✓ |
+
+**Install + use (one command with the new script):**
+```sh
+./quantize-glm.sh --model flash-abliterated --level UD-IQ2_XXS
+# or interactively: ./quantize-glm.sh   → pick 3, pick a level
+# then serve exactly as PART 1 / PART 1B (point -m at the …-00001-of-…gguf shard)
+```
+Manual equivalent:
+```sh
+hf download huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF \
+  --include "UD-IQ2_XXS/*" --local-dir ~/models/glm/abliterated
+llama-server -m ~/models/glm/abliterated/UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00001-of-00004.gguf \
+  --host 0.0.0.0 --port 8080 -c 8192 --jinja --api-key "<key>"
+```
+
+**Archive it (on the BC-250, to the NAS):**
+```sh
+./backup-hf-model.sh huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF
+# GGUF repos are supported (see the script header); --stage-dir moves the
+# download intermediate to a USB disk; --vol 50 is the default volume size
+```
+
+**Quantize it further?** No — it's already a full quant ladder; re-quantizing
+a quantized GGUF is pointless. If you want YOUR OWN abliteration levels: do
+the DIY ablation on the BF16 upstream (2f-b), convert (2b), quantize (2d).
+huihui publishes GGUF only, so the DIY path starts from `zai-org/GLM-5.3-Flash-BF16`.
+
+### 2h. The one-script pipeline (quantize-glm.sh)
+
+Everything above, menu-driven — picks the model (glm / flash /
+flash-abliterated), shows the ladder with calculated sizes, processing times,
+and serving-speed estimates for the detected hardware, checks disk space
+before each heavy step, builds llama.cpp if needed, and offers cleanup:
+
+```sh
+./quantize-glm.sh                                  # interactive
+./quantize-glm.sh --check                          # environment + ladder summary
+./quantize-glm.sh --model flash --type Q4_K_XL --yes
+./quantize-glm.sh --model flash --type IQ2_XXS --imatrix --yes
+./quantize-glm.sh --model flash-abliterated --level UD-Q4_K_XL
+# flags: --work DIR  --nas DIR  --list  --help
+```
+
+Works on the Macs (bash 3.2-safe — no Homebrew bash needed) and on the
+BC-250. Sizes are calculated from the model's parameter count; processing
+times from the measured 40-90 MB/s (k-quant) / 25-60 MB/s (i-quant)
+throughput anchors; serving speeds from the ladder table per chip.
+
+## Step 3 — Launch the server (LAN-visible)
 
 **(a) Download pre-abliterated community quants — recommended.** huihui-ai
 (the canonical abliteration org) already published dynamic quants of both
