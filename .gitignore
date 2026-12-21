@@ -20,3 +20,7 @@ filesystem/home/c/vr-src/
 
 # site-specific hardware inventory (local only)
 localdocs/
+
+# root-owned sudoers captures — reproducible from radmin-vpn-headless.sh /
+# minecraft-stack.sh (the files are root:root 440; the scripts generate them)
+filesystem/etc/sudoers.d/
