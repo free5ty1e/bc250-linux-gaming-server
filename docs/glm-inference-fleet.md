@@ -433,6 +433,138 @@ any weight surgery.
 
 > Use on your own hardware for lawful purposes; you own the outcomes.
 
+### 2g. The huihui-ai abliterated GLM-5.3-Flash — deep dive
+
+**What it is.** `huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF` — an
+uncensored build of GLM-5.3-Flash made with the
+[`remove-refusals-with-transformers`](https://github.com/Sumandora/remove-refusals-with-transformers)
+abliteration technique (the same one explained in 2f-b). Per huihui's model
+card:
+
+- **Only layers 15–35 (0-based) were ablated** — every other layer and **all
+  expert modules are untouched**. That is the MoE-aware, conservative version
+  of the surgery: the refusal circuit lives in those mid layers; the 320 B of
+  expert knowledge is left alone, which is why capability survives so well.
+- The GGUFs are built from `unsloth/GLM-5.3-Flash-GGUF` (so the quantization
+  is Unsloth's dynamic ladder — top-tier quality-per-bit).
+- MIT-licensed; the repo also ships `mmproj-model-bf16.gguf` (the vision
+  projector — Flash is multimodal; load it with `--mmproj` for image input).
+- Requires a recent llama.cpp with `glm5next` support (our Step 1 source
+  build satisfies this; the model card's "use the unsloth PR" note predates
+  the 2026-08 mainline merge).
+
+**What changes in practice:** refusal-style denials on sensitive prompts
+mostly disappear; general capability is close to the base model (a small
+degradation is normal — sanity-check a few workloads you care about); the
+tone can be noticeably more compliant. Huihui's own warnings apply: expect
+sensitive/controversial output, review what it produces, and treat it as a
+research/controlled-use artifact. Lawful use on your own hardware only.
+
+**Measured ladder (from the HF API, 2026-12-20):**
+
+| Level | Size | vs our DIY estimate |
+|---|---|---|
+| UD-IQ1_M | 97.6 GB | — |
+| UD-IQ1_S | 93.1 GB | — |
+| UD-IQ2_XXS | 101.8 GB | ≈ our 96-100 GB ✓ |
+| UD-Q2_K_XL | 108.7 GB | ≈ our 108.8 ✓ |
+| UD-IQ3_XXS | 120.4 GB | ≈ our 124 ✓ |
+| UD-Q3_K_XL | 147.5 GB | ≈ our 152 ✓ |
+| UD-IQ4_XS | 156.8 GB | ≈ our 170 ✓ |
+| UD-Q4_K_XL | 199.7 GB | ≈ our 194 ✓ |
+| UD-Q5_K_XL | 240.3 GB | ≈ our 227 ✓ |
+| UD-Q6_K_XL | 291.8 GB | ≈ our 262+ ✓ |
+
+**Install + use (one command with the new script):**
+```sh
+./quantize-glm.sh --model flash-abliterated --level UD-IQ2_XXS
+# or interactively: ./quantize-glm.sh   → pick 3, pick a level
+# then serve exactly as PART 1 / PART 1B (point -m at the …-00001-of-…gguf shard)
+```
+Manual equivalent:
+```sh
+hf download huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF \
+  --include "UD-IQ2_XXS/*" --local-dir ~/models/glm/abliterated
+llama-server -m ~/models/glm/abliterated/UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00001-of-00004.gguf \
+  --host 0.0.0.0 --port 8080 -c 8192 --jinja --api-key "<key>"
+```
+
+**Archive it (on the BC-250, to the NAS):**
+```sh
+./backup-hf-model.sh huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF
+# GGUF repos are supported (see the script header); --stage-dir moves the
+# download intermediate to a USB disk; --vol 50 is the default volume size
+```
+
+**Quantize it further?** No — it's already a full quant ladder; re-quantizing
+a quantized GGUF is pointless. If you want YOUR OWN abliteration levels: do
+the DIY ablation on the BF16 upstream (2f-b), convert (2b), quantize (2d).
+huihui publishes GGUF only, so the DIY path starts from `zai-org/GLM-5.3-Flash-BF16`.
+
+### 2h. The one-script pipeline (quantize-glm.sh)
+
+Everything above, menu-driven — picks the model (glm / flash /
+flash-abliterated), shows the ladder with calculated sizes, processing times,
+and serving-speed estimates for the detected hardware, checks disk space
+before each heavy step, builds llama.cpp if needed, and offers cleanup:
+
+```sh
+./quantize-glm.sh                                  # interactive
+./quantize-glm.sh --check                          # environment + ladder summary
+./quantize-glm.sh --model flash --type Q4_K_XL --yes
+./quantize-glm.sh --model flash --type IQ2_XXS --imatrix --yes
+./quantize-glm.sh --model flash-abliterated --level UD-Q4_K_XL
+# flags: --work DIR  --nas DIR  --list  --help
+```
+
+Works on the Macs (bash 3.2-safe — no Homebrew bash needed) and on the
+BC-250. Sizes are calculated from the model's parameter count; processing
+times from the measured 40-90 MB/s (k-quant) / 25-60 MB/s (i-quant)
+throughput anchors; serving speeds from the ladder table per chip.
+
+### 2f. Uncensored variants ("abliteration")
+
+Three approaches, easiest first:
+
+**(a) Download pre-abliterated community quants — recommended.** huihui-ai
+(the canonical abliteration org) already published dynamic quants of both
+models; download exactly like 2a and serve identically (Step 3) — see 2g for
+the deep dive on the Flash variant and the one-command script path:
+- `huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF` — full UD ladder:
+  UD-IQ1_M, UD-IQ1_S, **UD-IQ2_XXS (~102 GB)**, UD-IQ3_XXS, … up through Q4+
+- `huihui-ai/Huihui-GLM-5.3-abliterated-GGUF` — the 5.3 full model
+- also: `mrfakename/GLM-5.3-Flash-abliterated`
+
+```sh
+# worked example (M3 Pro tier — see PART 1B):
+mkdir -p ~/models/glm && cd ~/models/glm
+hf download huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF \
+  --include "UD-IQ2_XXS/*" --local-dir .
+```
+
+**(b) DIY abliteration — how it works.** Fine-tune-free "de-refusal":
+1. Run the model on matched prompt pairs (harmful vs harmless, same shape)
+   and record per-layer mean activations; the mean difference isolates a
+   **refusal direction** in activation space.
+2. Ablate it: during a short calibration pass, project that direction out of
+   every downstream weight/activation (`w ← w − (d·w/|d|²)d`). Refusals stop
+   triggering; general capability mostly survives (a few % quality loss is
+   normal, verify with a small eval set).
+3. Tooling: transformers-based scripts (e.g. `Sumandora/remove-refusals-with-transformers`)
+   do this on HF weights. **You must then re-convert to GGUF** (2b step 3) and
+   quantize — there is no reliable GGUF-level edit.
+4. **Hardware reality:** GLM-5.3-Flash BF16 is ~620 GB — the ablation pass
+   streams the whole model repeatedly; impractical on 64-128 GB Macs. DIY is
+   feasible for GLM-4.5-Air-scale models (~120 GB BF16). For Flash, use the
+   community weights from (a) — they already did the surgery.
+
+**(c) The soft path — no weights touched.** llama-server takes a system
+prompt; a strong persona/`--system-prompt-file` changes refusal behavior
+substantially (model-dependent, reversible, zero risk). Try this first before
+any weight surgery.
+
+> Use on your own hardware for lawful purposes; you own the outcomes.
+
 ## Step 3 — Launch the server (LAN-visible)
 
 **Commands:**
