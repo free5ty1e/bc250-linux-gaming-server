@@ -390,11 +390,14 @@ BC-250. Sizes are calculated from the model's parameter count; processing
 times from the measured 40-90 MB/s (k-quant) / 25-60 MB/s (i-quant)
 throughput anchors; serving speeds from the ladder table per chip.
 
-## Step 3 — Launch the server (LAN-visible)
+### 2f. Uncensored variants ("abliteration")
+
+Three approaches, easiest first:
 
 **(a) Download pre-abliterated community quants — recommended.** huihui-ai
 (the canonical abliteration org) already published dynamic quants of both
-models; download exactly like 2a and serve identically (Step 3):
+models; download exactly like 2a and serve identically (Step 3) — see 2g for
+the deep dive on the Flash variant and the one-command script path:
 - `huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF` — full UD ladder:
   UD-IQ1_M, UD-IQ1_S, **UD-IQ2_XXS (~102 GB)**, UD-IQ3_XXS, … up through Q4+
 - `huihui-ai/Huihui-GLM-5.3-abliterated-GGUF` — the 5.3 full model
