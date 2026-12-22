@@ -958,7 +958,7 @@ Together these typically free **8-16 GB** vs the 16 k default — that IS the
 The working baseline (this exact command was verified serving on the M2 Max):
 ```sh
 llama-server -m ~/models/glm/abliterated/UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00001-of-00004.gguf \
-  --alias glm-5.3-flash-abliterated-UD-Q2_K_XL \\
+  --alias glm-5.3-flash-abliterated-UD-Q2_K_XL \
   --host 0.0.0.0 --port 8080 -c 16384 --jinja
 ```
 That R0 config starves the system because TWO things compete for the 64 GB
