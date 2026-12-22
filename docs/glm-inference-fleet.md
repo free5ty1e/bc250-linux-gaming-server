@@ -419,7 +419,8 @@ Manual equivalent:
 hf download huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF \
   --include "UD-IQ2_XXS/*" --local-dir ~/models/glm/abliterated
 llama-server -m ~/models/glm/abliterated/UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00001-of-00004.gguf \
-  --host 0.0.0.0 --port 8080 -c 8192 --jinja --api-key "<key>"
+  --host 127.0.0.1 --port 8080 -c 8192 --jinja
+# LAN-visible variant: --host 0.0.0.0  (optionally + --api-key <your-own-string> — see 2j)
 ```
 
 **Archive it (on the BC-250, to the NAS):**
@@ -623,16 +624,103 @@ pip install -U "huggingface_hub[cli]"
 | mrfakename DIY source | `hf download mrfakename/GLM-5.3-Flash-abliterated --local-dir mrfakename-src` | 330 GB | convert first (2b) |
 | huihui 5.3-full Q2 | `hf download huihui-ai/Huihui-GLM-5.3-abliterated-GGUF --include "patch-unsloth-Q2/*" --local-dir glm53-abl` | 109 GB | flagship, slow streaming |
 
-**Serve (universal — add `--alias` so agents get a clean model id):**
+**Serve (universal — keyless by default; add `--alias` so agents get a clean id):**
 ```sh
 llama-server \
   -m ~/models/glm/huihui/UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00001-of-00004.gguf \
   --alias glm-5.3-flash-abliterated \
-  --host 0.0.0.0 --port 8080 -c 8192 --jinja \
-  --api-key "<choose-a-key>"
+  --host 0.0.0.0 --port 8080 -c 8192 --jinja
 ```
 (Adjust `-m` per the table; `--alias` to match. macOS will prompt to allow
 incoming connections — accept.)
+
+> **About `--api-key` — optional, and YOURS.** llama-server needs NO key:
+> without `--api-key` it serves everything, unauthenticated, forever. When an
+> example shows a key, it is a string YOU invented, checked only by YOUR
+> server — it never leaves your machine and gates nothing external. It exists
+> solely because `--host 0.0.0.0` makes the server reachable from the LAN
+> (and any VPN networks the Mac joins). Three postures:
+>
+> | Posture | Flag | Who can use it |
+> |---|---|---|
+> | **fully local** | `--host 127.0.0.1` (no key) | only processes on the Mac |
+> | **LAN open** | `--host 0.0.0.0` (no key) | anything on the home LAN / VPN networks |
+> | **LAN gated** | `--host 0.0.0.0 --api-key <your-own-string>` | LAN clients that present YOUR key |
+>
+> For a keyless server, agents' `apiKey` field is just a dummy (any string —
+> the server ignores it). Nothing here ever contacts a vendor: the model, the
+> server, and the lock are all yours.
+
+### 2k. Worked end-to-end example — one model, two Pi agents
+
+Scenario: huihui UD-IQ2_XXS on the M3 Pro Mac (installed per 2j), served
+keyless on the LAN, used from Pi on the Mac itself AND from Pi on the BC-250.
+
+**1. Serve (on the Mac):**
+```sh
+llama-server \
+  -m ~/models/glm/huihui/UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00001-of-00004.gguf \
+  --alias glm-5.3-flash-abliterated \
+  --host 0.0.0.0 --port 8080 -c 8192 --jinja
+```
+
+**2. Find the Mac's LAN IP (the network agent needs it):**
+```sh
+ipconfig getifaddr en0
+# example result: 192.168.100.50 — use YOUR result below
+```
+
+**3. Local Pi agent (on the Mac) — create ~/.pi/agent/models.json:**
+```json
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "glm-local": {
+      "baseUrl": "http://localhost:8080/v1",
+      "api": "openai-completions",
+      "apiKey": "dummy",
+      "models": [ { "id": "glm-5.3-flash-abliterated" } ]
+    }
+  }
+}
+```
+(`apiKey` is a dummy unless you set `--api-key` on the server — then it must
+match.) Launch and use:
+```sh
+pi --model glm-local/glm-5.3-flash-abliterated
+# prompt: "What are you, in one sentence, then list three things you're good at."
+# PASS: a coherent reply streams in; the llama-server terminal ticks per request.
+```
+
+**4. Network Pi agent (on the BC-250) — same file, one field different.**
+~/.pi/agent/models.json on the BC-250:
+```json
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "glm-mac": {
+      "baseUrl": "http://192.168.100.50:8080/v1",
+      "api": "openai-completions",
+      "apiKey": "dummy",
+      "models": [ { "id": "glm-5.3-flash-abliterated" } ]
+    }
+  }
+}
+```
+Launch and use:
+```sh
+pi --model glm-mac/glm-5.3-flash-abliterated
+# same prompt — PASS = same behavior over the LAN.
+```
+
+**5. Watch both land on the server:** the llama-server terminal prints every
+`/v1/chat/completions` as it arrives (local + network). From the BC-250,
+`curl http://192.168.100.50:8080/v1/models` lists the alias too.
+
+Notes: both agents work simultaneously (llama-server handles concurrent
+requests). Swap `-m`/`--alias` per variant (2j table) — the agents' config
+stays identical except the alias id. Radmin-VPN bonus: if the Mac joins the
+VPN network, remote agents reach it at `http://<radmin-ip>:8080` the same way.
 
 **The two-agent test procedure (run it once per variant):**
 
@@ -668,7 +756,7 @@ curl -s http://<mac-ip>:8080/v1/chat/completions \
 #     "glm-local": {
 #       "baseUrl": "http://localhost:8080/v1",
 #       "api": "openai-completions",
-#       "apiKey": "<key>",
+#       "apiKey": "dummy — must match the server only if you set --api-key",
 #       "models": [ { "id": "glm-5.3-flash-abliterated" } ]
 #     }
 #   }
