@@ -897,6 +897,108 @@ machine" consistency; use resident Air for interactive work.
 **Abliterated variant:** identical — point `-m` at the huihui-ai
 `UD-IQ2_XXS` download from 2f(a).
 
+# PART 1C — Optimizing for the M2 Max (64 GB): the honest math
+
+**The resident-operation budget.** macOS + system want ~8-12 GB of the 64 GB
+unified pool; Metal's wired limit defaults to ~75%. A model must fit in
+roughly 45-52 GB to be fully resident. Now the ladder's reality for
+GLM-5.3-Flash: the SMALLEST existing quant is IQ1_M at **74 GB**. Every MLX
+variant is bigger still (orcarouter's 2-bit = **143 GB**). **No quant of the
+full Flash can ever be resident on a 64 GB Mac** — and no smaller sibling
+distraction exists (verified 2026-12-21: no GLM-5.3-Air on HF; the whole
+5.x flagship line — 5, 5.1, 5.2 — is the same ~750 B architecture. Flash IS
+the small one).
+
+**Why not MLX? Three reasons, measured not vibes:**
+1. **MLX cannot stream.** llama.cpp memory-maps weights and fetches pages on
+   demand — mmap IS the streaming technology. MLX materializes the entire
+   model in unified memory; a 143 GB model on a 64 GB Mac = swap thrash,
+   which is *worse* than llama.cpp streaming, not better.
+2. **Tools.** Agentic workflows need OpenAI tool-calls: llama-server +
+   `--jinja` implements them properly; `mlx_lm.server` is chat-first with
+   immature tool support.
+3. MLX's real advantage (native unified-memory compute) only materializes
+   when the model fits — for a 5.x model that means waiting for a future
+   Air-class release, at which point the 2e pipeline converts it.
+
+## The tuned Flash-streaming setup (M2 Max)
+
+What you had vs what each knob does — this is the least-bad resident-free
+setup, and the flags matter more than the quant here:
+
+```sh
+llama-server \
+  -m ~/models/glm/GLM-5.3-Flash-abliterated-UD-Q2_K_XL.gguf \
+  --alias glm-5.3-flash-abliterated \
+  -c 8192 \
+  -ctk q8_0 -ctv q8_0 \
+  -fa on \
+  -t 8 \
+  -ub 512 -b 2048 \
+  --host 0.0.0.0 --port 8080 --jinja
+```
+
+| Flag | Effect | Trade-off |
+|---|---|---|
+| `-c 8192` (was 16384) | halves the KV cache (GBs on a 320 B model) | shorter conversations/docs per request |
+| `-ctk q8_0 -ctv q8_0` | 8-bit KV cache quantization | ~50% KV memory again; negligible quality cost |
+| `-fa on` | flash attention | less KV memory, faster prompt processing |
+| `-t 8` | threads to the M2 Max's 8 performance cores | more threads = contention with E-cores |
+| `-ub 512 -b 2048` | smaller micro-batches | smoother paging during long prompts |
+| (removed) `--api-key` | keyless LAN open — see the 2j box | fine on a trusted home LAN |
+
+Together these typically free **8-16 GB** vs the 16 k default — that IS the
+"memory for the system" you were missing. Expected speed: still streaming-tier
+(~1-2 t/s gen, faster reads) — the SSD is the ceiling, no flags change that.
+
+## The resident-Flash EXPERIMENT: IQ1 + CPU experts
+
+The only mathematical path to fully-resident Flash on 64 GB: park the 256
+expert modules in system RAM and run attention on the GPU:
+
+```sh
+# IQ1_M is the smallest survivable quant (~74 GB — experts dominate it):
+hf download huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF \
+  --include "UD-IQ1_M/*" --local-dir ~/models/glm/huihui-iq1
+
+llama-server \
+  -m ~/models/glm/huihui-iq1/UD-IQ1_M/GLM-5.3-Flash-UD-IQ1_M-00001-of-00003.gguf \
+  --alias glm-5.3-flash-abliterated \
+  --override-tensor "exps=CPU" \
+  -c 8192 -fa on -t 8 \
+  --host 0.0.0.0 --port 8080 --jinja
+```
+
+- `--override-tensor "exps=CPU"` sends all `.*exps.*` tensors to CPU (RAM)
+  and keeps attention + shared layers on Metal. The 18 B-active MoE reads
+  ~4 GB/token from RAM at M2 Max bandwidth (~400 GB/s) — realistically
+  **5-15 t/s**, fully off-SSD.
+- **The cost is quality**: 1-bit experts = the experts carry most of the
+  model's knowledge, and they are heavily compressed. Expect visible
+degradation. Treat it as an experiment: run your own eval prompts against
+  the Q2_K_XL streaming build and keep whichever you prefer.
+- Memory balance: this layout wants ~55-60 GB wired — consider
+  `sudo sysctl iogpu.wired_limit_mb=49152` (48 GB) to keep Metal from
+greeding, and watch memory pressure in Activity Manager.
+
+**Test after any change** (see 2j T1-T4 + the 2k Pi configs — they are
+model-agnostic: point `-m` and `--alias` at the new build, keep the same
+agents). Benchmark honestly: `time curl …` on a fixed prompt, compare t/s
+from the server log between builds.
+
+## The bottom line for the M2 Max
+
+1. **Agentic workhorse (fast, resident, tools):** nothing in the 5.3 family
+   fits — that tier needs a future Air-class 5.x release (pipeline ready,
+   2e) or the 12 B-active GLM-4.5-Air option C (explicitly out of scope for
+   you).
+2. **Flash on the M2 Max = streaming.** Use the tuned setup above for the
+   abliterated Flash; accept ~1-2 t/s; keep contexts ≤ 8 k.
+3. **Try the IQ1/CPU-experts experiment** — it is the only resident-Flash
+   path, and it might surprise you (or confirm 1-bit experts are cooked).
+4. When Z.ai ships a smaller 5.x sibling (a 5.4-Air), 2e converts it the day
+   it drops.
+
 # PART 2 — BC-250: on-demand GLM fallback (1 TB SSD era, dormant until requested)
 
 **Assumes the 1 TB NVMe is installed** (post restore-and-expand, ~700 GB free) —
