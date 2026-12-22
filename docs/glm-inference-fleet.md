@@ -786,9 +786,10 @@ llama-server \
   -m ~/models/glm/Flash-Q4_K_XL.gguf \
   --host 0.0.0.0 --port 8080 \
   -c 16384 \
-  --jinja \
-  --api-key "<choose-a-key>"
+  --jinja
 ```
+(`--api-key` is optional — see the 2j box for the three postures; add
+`-ctk q8_0 -ctv q8_0 -fa on` per PART 1C to free KV memory.)
 
 **Expected:**
 - Startup prints the model metadata (320B params, glm5next arch), then
@@ -840,7 +841,7 @@ cat > ~/Library/LaunchAgents/com.glm.llamaserver.plist << 'PLIST'
     <string>--port</string><string>8080</string>
     <string>-c</string><string>16384</string>
     <string>--jinja</string>
-    <string>--api-key</string><string>YOUR_KEY</string>
+    <string>--api-key</string><string>YOUR_KEY <!-- optional: omit both lines for a keyless server --></string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -880,10 +881,11 @@ llama-server \
   -m /Volumes/MacScratch1/models/glm/GLM-5.3-Flash-IQ2_XXS.gguf \
   --host 0.0.0.0 --port 8080 \
   -c 8192 \
-  --jinja \
-  --api-key "<choose-a-key>"
+  --jinja
 ```
-(`-c 8192` context keeps RAM headroom on 48 GB; raise if it fits.)
+(`-c 8192` context keeps RAM headroom on 48 GB; raise if it fits.
+`--api-key` optional — see the 2j box; add `-ctk q8_0 -ctv q8_0 -fa on` per
+PART 1C to free more.)
 
 **Expected:** same startup shape as PART 1 — multi-minute cold warmup, then
 the streaming tier speed above. Verify from another machine exactly as in
