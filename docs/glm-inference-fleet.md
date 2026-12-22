@@ -953,6 +953,55 @@ Together these typically free **8-16 GB** vs the 16 k default — that IS the
 "memory for the system" you were missing. Expected speed: still streaming-tier
 (~1-2 t/s gen, faster reads) — the SSD is the ceiling, no flags change that.
 
+### The memory equation — levers and permutations (M2 Max, UD-Q2_K_XL)
+
+The working baseline (this exact command was verified serving on the M2 Max):
+```sh
+llama-server -m ~/models/glm/abliterated/UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00001-of-00004.gguf \
+  --alias glm-5.3-flash-abliterated-UD-Q2_K_XL \\
+  --host 0.0.0.0 --port 8080 -c 16384 --jinja
+```
+That R0 config starves the system because TWO things compete for the 64 GB
+pool: the KV cache (a Metal allocation — wired, cannot be evicted) and the
+mmap page cache holding hot expert pages (evictable, but a 320 B model's
+routing touches everything over time). The levers below attack both.
+
+**The levers:**
+
+| Lever | What it frees | Cost |
+|---|---|---|
+| `-c 8192` (from 16384) | ~50% of the KV cache | shorter conversations per request |
+| `-c 4096` | ~75% of the KV cache | one moderate document at a time |
+| `-ctk q8_0 -ctv q8_0` | another ~50% of the KV cache | negligible quality cost |
+| `-fa on` | flash attention — less peak activation memory, faster prompt processing | none at these levels |
+| `-t 8` | CPU work on the 8 performance cores only | E-cores idle |
+| `-ub 512 -b 2048` | smoother paging during long prompts | slower prompt ingest |
+| `--override-tensor "exps=CPU"` | expert tensors become ordinary evictable page cache; experts compute on CPU | per-token CPU cost; **does NOT add capacity** (unified pool — see above), but MAY relieve the wired-vs-pageable pressure pattern — measure it |
+| `-ngl N` | finer placement: layers beyond N compute on CPU | more CPU layers = slower once pages are hot |
+| ~~`--no-mmap`~~ | — | NEVER: loads all 109 GB → instant OOM |
+| ~~`--mlock`~~ | — | NEVER: wires everything → system starvation |
+
+**Read the real numbers from the startup log** — llama-server prints the KV
+buffer size and compute buffer size on launch (lines like `KV self size` /
+`compute buffer size`). Those two + Activity Monitor's memory-pressure graph
+are the ground truth; everything else is estimate.
+
+**Permutations to try, in order** (each is safe and instantly reversible):
+
+| # | Flags (added to the baseline) | Expected memory freed vs R0 | Expected speed | Try when |
+|---|---|---|---|---|
+| R1 | `-c 16384 -fa on -ctk q8_0 -ctv q8_0` | ~75% of the KV cache | same or slightly faster | first thing — keeps your 16 k context |
+| R2 | R1 + `-c 8192 -t 8 -ub 512 -b 2048` | R1 + another ~50% KV | same | system still squeezed |
+| R3 | R2 + `-c 4096` | ~87% of the KV cache total | same | you mostly chat, rarely feed big docs |
+| R4 | R2 + `--override-tensor "exps=CPU"` | expert pages → evictable cache; experts on CPU cores | measure both directions | wired-memory pressure persists |
+| R5 | R4 + `-ngl 40` | even more pages → ordinary cache | likely slower | only if R4 clearly helped capacity |
+
+Measurement loop per recipe: launch → copy the `KV self size` and
+`compute buffer size` log lines → run the 2j T2 timing curl on a fixed
+prompt → note the t/s from the server log → check Activity Monitor memory
+pressure with the agent running. Keep the winner in the Pi configs (2k) —
+the agents never change, only `-m`/`--alias`/flags do.
+
 ## The resident-Flash question: answered — it is NOT possible on a 64 GB Mac
 
 An earlier draft suggested `--override-tensor "exps=CPU"` with IQ1_M as a
