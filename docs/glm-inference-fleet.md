@@ -953,40 +953,35 @@ Together these typically free **8-16 GB** vs the 16 k default — that IS the
 "memory for the system" you were missing. Expected speed: still streaming-tier
 (~1-2 t/s gen, faster reads) — the SSD is the ceiling, no flags change that.
 
-## The resident-Flash EXPERIMENT: IQ1 + CPU experts
+## The resident-Flash question: answered — it is NOT possible on a 64 GB Mac
 
-The only mathematical path to fully-resident Flash on 64 GB: park the 256
-expert modules in system RAM and run attention on the GPU:
+An earlier draft suggested `--override-tensor "exps=CPU"` with IQ1_M as a
+resident experiment. **That was wrong, and the math is worth keeping:**
+`exps=CPU` is a trick for DISCRETE-GPU PCs — moving experts to CPU RAM
+expands total capacity because VRAM (24 GB) and CPU RAM (128 GB) are
+separate pools there. On Apple Silicon, CPU RAM and GPU VRAM are **one
+unified 64 GB pool**: the flag changes which compute unit touches the
+tensors, not how much memory exists. The pool must hold the whole model:
 
-```sh
-# IQ1_M is the smallest survivable quant (~74 GB — experts dominate it):
-hf download huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF \
-  --include "UD-IQ1_M/*" --local-dir ~/models/glm/huihui-iq1
+| Quant | Total | vs ~53 GB weights budget (64 minus system + KV) |
+|---|---|---|
+| UD-Q2_K_XL | 109 GB | over by 2x |
+| UD-IQ1_M | 98 GB | over |
+| UD-IQ1_S | 93 GB | still over — **every quant fails** |
 
-llama-server \
-  -m ~/models/glm/huihui-iq1/UD-IQ1_M/GLM-5.3-Flash-UD-IQ1_M-00001-of-00003.gguf \
-  --alias glm-5.3-flash-abliterated \
-  --override-tensor "exps=CPU" \
-  -c 8192 -fa on -t 8 \
-  --host 0.0.0.0 --port 8080 --jinja
-```
+No existing (or constructible — the llama.cpp quant floor is ~1.5 bpw ≈
+62 GB) quant of the full 320 B Flash fits a 64 GB Mac resident. The
+current mmap-streaming setup is already capacity-optimal: the OS page
+cache acts as an LRU over the hot experts, and only the active 18 B
+working set is touched per token.
 
-- `--override-tensor "exps=CPU"` sends all `.*exps.*` tensors to CPU (RAM)
-  and keeps attention + shared layers on Metal. The 18 B-active MoE reads
-  ~4 GB/token from RAM at M2 Max bandwidth (~400 GB/s) — realistically
-  **5-15 t/s**, fully off-SSD.
-- **The cost is quality**: 1-bit experts = the experts carry most of the
-  model's knowledge, and they are heavily compressed. Expect visible
-degradation. Treat it as an experiment: run your own eval prompts against
-  the Q2_K_XL streaming build and keep whichever you prefer.
-- Memory balance: this layout wants ~55-60 GB wired — consider
-  `sudo sysctl iogpu.wired_limit_mb=49152` (48 GB) to keep Metal from
-greeding, and watch memory pressure in Activity Manager.
-
-**Test after any change** (see 2j T1-T4 + the 2k Pi configs — they are
-model-agnostic: point `-m` and `--alias` at the new build, keep the same
-agents). Benchmark honestly: `time curl …` on a fixed prompt, compare t/s
-from the server log between builds.
+**What actually moves the needle on the M2 Max:**
+1. The tuned flags above (context/KV quant — frees real GBs for the system).
+2. Disk bandwidth: mmap-streaming speed scales with the SSD. The internal
+   SSD is already ~5-8 GB/s; a Thunderbolt SSD will NOT beat it.
+3. The BC-250's 1 TB NVMe era (PART 2): Gen4 NVMe streaming of the same
+   quant lands in the same t/s class — a second Flash node, not a faster one.
+4. A future smaller 5.x model (2e) — the only true resident path.
 
 ## The bottom line for the M2 Max
 

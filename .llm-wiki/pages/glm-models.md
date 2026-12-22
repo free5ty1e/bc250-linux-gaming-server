@@ -78,6 +78,7 @@ sessions + VR + servers; inference delegated to the Macs.
 - **No quant of full Flash fits a 64 GB Mac resident** (IQ1_M 74 G, MLX 2-bit
   143 G). MLX cannot stream (no mmap) and mlx_lm.server tool support is
   immature → llama.cpp streaming is the Mac's agentic Flash path (PART 1C of
-  the fleet doc). The resident experiment: IQ1_M + `--override-tensor
-  "exps=CPU"` (attention on Metal, experts in RAM) — quality-degraded but
-  SSD-free.
+  the fleet doc). The exps=CPU resident idea was RETRACTED: on unified-memory Apple Silicon
+  the flag cannot expand capacity (one 64 GB pool — it's a discrete-GPU-PC
+  trick). Even UD-IQ1_S (93 G) exceeds the ~53 G weights budget; mmap
+  streaming is already capacity-optimal.
