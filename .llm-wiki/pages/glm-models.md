@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 tags: [glm, models, moe, preservation, inference]
 ---
 # The GLM model family (as it relates to this box)
@@ -67,3 +67,17 @@ sessions + VR + servers; inference delegated to the Macs.
   the download→archive→quantize pipeline is model-agnostic and ready.
 - GLM-4.5-Air 68 G Q4_K_M was DELETED from local NVMe (out of the 5.3-only
   scope; BF16 archives remain on the NAS).
+
+## Family verification (2026-12-21)
+- **No GLM-5.3-Air exists** (HF probes 401-gated/absent; zero catalog entries).
+  The whole 5.x flagship line — GLM-5, 5.1, 5.2 — shares ONE architecture
+  (GlmMoeDsaForCausalLM, 78 layers, 256 experts, moe_intermediate 2048) at
+  ~750 B total. GLM-5.3-Flash (320 B/18 B) IS the family's small model.
+- Also spotted: GLM-4.7-Flash exists (between 4.5-Air and 5.3-Flash) — out of
+  scope (4.x) but the middle child is real.
+- **No quant of full Flash fits a 64 GB Mac resident** (IQ1_M 74 G, MLX 2-bit
+  143 G). MLX cannot stream (no mmap) and mlx_lm.server tool support is
+  immature → llama.cpp streaming is the Mac's agentic Flash path (PART 1C of
+  the fleet doc). The resident experiment: IQ1_M + `--override-tensor
+  "exps=CPU"` (attention on Metal, experts in RAM) — quality-degraded but
+  SSD-free.
